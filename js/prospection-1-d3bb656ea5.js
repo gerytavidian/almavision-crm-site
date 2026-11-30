@@ -1593,54 +1593,85 @@ document.addEventListener("keydown", e => { if (e.target.closest && e.target.clo
   if (e.key === "Enter" && e.target.classList && e.target.classList.contains("row")) openLead(e.target.dataset.k); });
 
 /* ---------------- carte ---------------- */
-// Seuls les projets à position précise sont placés (centre du parc vu par satellite, installation OpenStreetMap rattachée,
-// emprise ou lieu-dit de l'avis MRAe), jamais le centre d'une commune ni une toiture OpenStreetMap « à vérifier » (o?).
-// Après une Recherche Corpo : les projets des sociétés trouvées.
-// Fond : Google Maps sur le site (clé dans la config de la page, window.__gmaps), avec des épingles rouges comme celles de
-// Google ; sinon les départements dessinés par d3, avec des points colorés par priorité.
+// Une seule distinction : en service (centrales construites, toitures OpenStreetMap) ou projet (développement, lauréat,
+// chantier). Position précise (centre du parc vu par satellite, installation OpenStreetMap rattachée, emprise ou
+// lieu-dit de l'avis MRAe) en couleur franche ; position approximative (centre de la commune, toiture OpenStreetMap
+// « à vérifier ») en pâle, si la case est cochée. Après une Recherche Corpo : les projets des sociétés trouvées.
+// Fond : Google Maps sur le site (clé dans la config de la page, window.__gmaps), avec les marqueurs de Google ; sinon
+// les départements dessinés par d3.
 let MAP = null, GMAP = null, gmPret = null, gmPanne = false, gmVus = "";
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const MAX_CARTE = 60000;   // toute une recherche tient sur la carte
+const ZOOM_SANS_GROUPE = 15;   // à partir de ce zoom, seuls les projets au même point restent regroupés
+// couleurs des deux catégories : vert et rouge de Google ; pâles pour les positions approximatives
+const COUL = {S: {fond: "#1E8E3E", bord: "#137333", pale: "#A8DAB5", nom: "En service"},
+              P: {fond: "#EA4335", bord: "#B31412", pale: "#F6AEA9", nom: "Projet"}};
+const catProjet = p => p.t === "S" || p.t === "O" ? "S" : "P";
+// élément de la carte : {p, la, lo, ap (position approximative), c (catégorie S ou P)}
 function pointsCarte(){
-  const corpo = lastMode !== "projets", quoi = $("m-quoi").value, vus = new Set(), pts = [];
+  const corpo = lastMode !== "projets", quoi = $("m-quoi").value, approx = $("m-approx").checked, vus = new Set(), pts = [];
   const base = corpo ? current.flatMap(l => PK.get(l.k) || []) : pcur;
+  let precis = 0, approxN = 0, sans = 0;
   for (const p of base) {
-    if (!p.pt || p.pt[2] === "o?" || vus.has(p.i)) continue;
+    if (vus.has(p.i)) continue;
     vus.add(p.i);
-    if ((!quoi || p.t === quoi) && pts.length < MAX_CARTE) pts.push(p);
+    const c = catProjet(p);
+    if (quoi && c !== quoi) continue;
+    const exact = p.pt && p.pt[2] !== "o?", pos = exact ? p.pt : (p.pt || p.geo);
+    if (!pos) { sans++; continue; }
+    if (!exact && !approx) continue;
+    if (pts.length >= MAX_CARTE) continue;
+    pts.push({p, la: pos[0], lo: pos[1], ap: !exact, c});
+    exact ? precis++ : approxN++;
   }
-  return {pts, precis: vus.size, total: corpo ? current.length : pcur.length, corpo, quoi};
+  return {pts, precis, approx: approxN, sans, vus: vus.size, total: corpo ? current.length : pcur.length, corpo, quoi, approxCoche: approx};
 }
-const palette = () => ({P1: css("--p1"), P2: css("--p2"), autre: css("--p3")});   // lue une fois par dessin
-// dessin de l'épingle rouge de Google Maps pour la légende seulement (sur la carte : les vrais marqueurs de Google)
+// dessin de l'épingle de Google Maps pour la légende seulement (sur la carte : les vrais marqueurs de Google)
 const EPINGLE = "M0 0C-2-6-9-10-9-18a9 9 0 1 1 18 0c0 8-7 12-9 18z";
-const ZOOM_SANS_GROUPE = 15;   // à partir de ce zoom, chaque projet a son épingle (plus de pastilles)
-const couleurPt = (p, pal) => p.t === "O" ? "#2A5B86" : pal[p.pr] || pal.autre;
+const epingleSvg = (fond, bord) => `<svg width="11" height="16" viewBox="-9 -27 18 27" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><path d="${EPINGLE}" fill="${fond}" stroke="${bord}"/><circle cy="-18" r="3.2" fill="${bord}"/></svg>`;
 const rayonPt = p => p.t === "O" ? 2.2 : Math.min(7, 2 + Math.sqrt(p.kw || 0) / 30);
-// toitures OpenStreetMap dessinées en dernier (par-dessus), en petits points : sinon cachées sous les autres
-const ordrePts = pts => [...pts].sort((a, b) => ((a.t === "O") - (b.t === "O")) || (PRANK[b.pr] || 4) - (PRANK[a.pr] || 4));
-function bulleProjet(p){
+function bulleProjet(e){
+  const p = e.p;
   return `<b>${esc(p.n || "Projet sans nom")}</b><br>${esc(TP[p.t] || "")}${p.kw ? " · " + (p.kwe ? "≈ " : "") + mw(p.kw) : ""}${p.fc ? " · fin " + esc(p.fc) : ""}` +
     `${p.ao ? "<br>AO : " + esc(aoTxt(p.ao)) : ""}${p.owner ? "<br>" + esc(p.owner) : ""}` +
-    `<br><span style="color:var(--muted)">${esc([p.com, p.dep ? "(" + p.dep + ")" : ""].filter(Boolean).join(" "))}</span>`;
+    `<br><span style="color:var(--muted)">${esc([p.com, p.dep ? "(" + p.dep + ")" : ""].filter(Boolean).join(" "))}` +
+    `${e.ap ? "<br>Position approximative : centre de la commune" : ""}</span>`;
 }
-function bulle(p, x, y, w){ const tip = $("maptip"); if (!p) { tip.hidden = true; return; }
-  tip.innerHTML = bulleProjet(p); tip.hidden = false; tip.style.left = Math.min(x + 12, w - 270) + "px"; tip.style.top = (y + 12) + "px"; }
+function bulle(e, x, y, w){ const tip = $("maptip"); if (!e) { tip.hidden = true; return; }
+  tip.innerHTML = bulleProjet(e); tip.hidden = false; tip.style.left = Math.min(x + 12, w - 270) + "px"; tip.style.top = (y + 12) + "px"; }
 function pointProche(liste, x, y){ let best = null, bd = 120;
-  for (const q of liste) { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; best = q; } } return best && best.p; }
+  for (const q of liste) { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; best = q; } } return best && best.e; }
+// liste des projets d'un même point (centre de commune partagé, parcs voisins) : clic = fiche
+function listeCarte(es){
+  const box = $("maplist"); if (!es) { box.hidden = true; return; }
+  const n = es.length, ap = es.every(e => e.ap), com = es[0].p.com;
+  const tri = [...es].sort((a, b) => (a.c > b.c) - (a.c < b.c) || (b.p.kw || 0) - (a.p.kw || 0));
+  box.innerHTML = `<div class="t"><span>${fmt(n)} projets à cet endroit<small>${ap ? "Position approximative : centre de la commune" : "Positions très proches"}${com ? " · " + esc(com) : ""}</small></span>` +
+    `<button type="button" aria-label="Fermer la liste" data-fermer>×</button></div><ul>` +
+    tri.slice(0, 300).map((e, k) => `<li><button type="button" data-k="${k}"><i style="background:${e.ap ? COUL[e.c].pale : COUL[e.c].fond}"></i>${esc(e.p.n || "Projet sans nom")}` +
+      `<br><small>${esc(TP[e.p.t] || "")}${e.p.kw ? " · " + mw(e.p.kw) : ""}${e.p.owner ? " · " + esc(e.p.owner) : ""}</small></button></li>`).join("") +
+    (n > 300 ? `<li><small style="padding:6px 12px;display:block">… et ${fmt(n - 300)} autres (affiner la recherche)</small></li>` : "") + "</ul>";
+  box.onclick = ev => { const b = ev.target.closest("button"); if (!b) return;
+    if (b.hasAttribute("data-fermer")) { box.hidden = true; return; }
+    openProjet(tri[+b.dataset.k].p.i); };
+  box.hidden = false; box.scrollTop = 0;
+}
 async function renderMap(){
   const r = pointsCarte();
-  $("legend").innerHTML = window.__gmaps && !gmPanne
-    ? `<span><svg width="11" height="16" viewBox="-9 -27 18 27" aria-hidden="true" style="vertical-align:-3px"><path d="${EPINGLE}" fill="#EA4335" stroke="#B31412"/><circle cy="-18" r="3.2" fill="#B31412"/></svg> Projet à position précise (clic : zoom sur le projet et fiche)</span>` +
-      `<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-3px"><circle cx="8" cy="8" r="7" fill="#EA4335" stroke="#fff" stroke-width="1.5"/><text x="8" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">n</text></svg> Groupe de projets proches (clic : zoom)</span>`
-    : `<span><i style="background:${css("--p1")}"></i>P1</span><span><i style="background:${css("--p2")}"></i>P2</span>` +
-      `<span><i style="background:${css("--p3")}"></i>P3 et autres</span><span><i style="background:#2A5B86"></i>Toiture vue sur OpenStreetMap</span><span>Taille : puissance</span>`;
+  listeCarte(null);
+  const google = window.__gmaps && !gmPanne;
+  const rond = (fond, bord) => `<i style="background:${fond};box-shadow:0 0 0 1.5px ${bord}"></i>`;
+  $("legend").innerHTML = ["S", "P"].map(c => `<span>${google ? epingleSvg(COUL[c].fond, COUL[c].bord) : rond(COUL[c].fond, COUL[c].bord)}${c === "S"
+      ? "En service (centrales construites, toitures OpenStreetMap)" : "Projet (en développement, lauréat, chantier)"}</span>`).join("") +
+    `<span>${google ? epingleSvg(COUL.P.pale, COUL.P.fond) : rond(COUL.P.pale, COUL.P.fond)}Couleur pâle : position approximative (centre de la commune)</span>` +
+    (google ? `<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><circle cx="8" cy="8" r="7" fill="${COUL.P.fond}" stroke="#fff" stroke-width="1.5"/><text x="8" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">n</text></svg>Groupe de projets proches (clic : zoom, ou liste s'ils sont au même point)</span>` : "");
   $("m-info").textContent = `${fmt(r.pts.length)} projet${r.pts.length > 1 ? "s" : ""} placé${r.pts.length > 1 ? "s" : ""}` +
-    (r.corpo ? ` : les projets à position précise des ${fmt(r.total)} sociétés de la dernière recherche dans Sociétés`
-             : ` sur ${fmt(r.total)} trouvés par la dernière recherche dans Projets (${fmt(r.precis)} ont une position précise)`) +
-    `${r.precis > MAX_CARTE ? `, les ${fmt(MAX_CARTE)} premiers selon le tri` : ""}${r.quoi ? " · filtre de la carte : " + $("m-quoi").selectedOptions[0].textContent : ""}.` +
-    " Les projets placés au centre de leur commune ne sont pas montrés.";
-  if (window.__gmaps && !gmPanne) {
+    ` (${fmt(r.precis)} à position précise${r.approxCoche ? `, ${fmt(r.approx)} au centre de leur commune` : ""})` +
+    (r.corpo ? ` : les projets des ${fmt(r.total)} sociétés de la dernière recherche dans Sociétés` : ` sur ${fmt(r.total)} trouvés par la dernière recherche dans Projets`) +
+    `${r.quoi ? " · filtre : " + $("m-quoi").selectedOptions[0].textContent : ""}` +
+    `${r.sans ? ` · ${fmt(r.sans)} sans aucune position ne sont pas sur la carte` : ""}` +
+    `${r.pts.length >= MAX_CARTE ? ` · limité aux ${fmt(MAX_CARTE)} premiers selon le tri` : ""}.`;
+  if (google) {
     try { await carteGoogle(r.pts); return; }
     catch (e) { gmPanne = true; $("m-info").textContent += ` Google Maps indisponible (${e.message}) : carte simple.`; }
   }
@@ -1670,25 +1701,26 @@ async function carteGoogle(pts){
   await chargerGoogle();
   if (!GMAP) GMAP = await initGoogle();
   $("map").hidden = true; GMAP.div.hidden = false;
-  GMAP.pts = pts.map(p => ({p, w: monde(p.pt[0], p.pt[1])}));
+  GMAP.pts = pts.map(e => ({e, w: monde(e.la, e.lo)}));
   // nouvelle recherche : la carte se cadre sur ses projets
-  const vus = pts.length + ":" + (pts[0] && pts[0].i) + ":" + (pts.length && pts[pts.length - 1].i);
+  const vus = pts.length + ":" + (pts[0] && pts[0].p.i) + ":" + (pts.length && pts[pts.length - 1].p.i);
   if (vus !== gmVus && pts.length) {
     // cadrage sur la métropole quand la recherche y a des projets (l'outre-mer ferait dézoomer sur le monde entier)
-    const metro = pts.filter(p => p.pt[0] > 41 && p.pt[0] < 51.5 && p.pt[1] > -5.5 && p.pt[1] < 10);
-    const b = new google.maps.LatLngBounds(); for (const p of metro.length ? metro : pts) b.extend({lat: p.pt[0], lng: p.pt[1]});
+    const metro = pts.filter(e => e.la > 41 && e.la < 51.5 && e.lo > -5.5 && e.lo < 10);
+    const b = new google.maps.LatLngBounds(); for (const e of metro.length ? metro : pts) b.extend({lat: e.la, lng: e.lo});
     GMAP.carte.fitBounds(b, 30);
     google.maps.event.addListenerOnce(GMAP.carte, "idle", () => { if (GMAP.carte.getZoom() > 15) GMAP.carte.setZoom(15); });
   }
   gmVus = vus;
-  GMAP.regrouper();
+  GMAP.regrouper(true);
 }
-/* Google Maps : chaque projet seul dans sa zone est un vrai marqueur de Google (AdvancedMarkerElement : l'épingle rouge
-   de Google Maps) ; les projets proches sont regroupés en pastilles numérotées, dessinées dans un calque canvas (rapide
-   pour des dizaines de milliers de projets). Le regroupement est refait quand la carte s'arrête (« idle »). */
+/* Google Maps : chaque projet seul dans sa zone est un vrai marqueur de Google (AdvancedMarkerElement avec PinElement :
+   l'épingle de Google Maps, verte ou rouge, pâle si la position est approximative) ; les projets proches de même
+   catégorie sont regroupés en pastilles numérotées, dessinées dans un calque canvas (rapide pour des dizaines de
+   milliers de projets). Le regroupement est refait quand la carte s'arrête (« idle »). */
 async function initGoogle(){
   const {Map: CarteGoogle, OverlayView} = await google.maps.importLibrary("maps");   // renommée : Map reste le dictionnaire JS
-  const {AdvancedMarkerElement} = await google.maps.importLibrary("marker");
+  const {AdvancedMarkerElement, PinElement} = await google.maps.importLibrary("marker");
   const wrap = $("mapwrap"), div = document.createElement("div");
   div.id = "gmap"; div.style.height = Math.max(420, Math.min(wrap.clientWidth * .9, innerHeight - 220)) + "px"; wrap.prepend(div);
   const fond = store.get("carte-fond");
@@ -1708,39 +1740,46 @@ async function initGoogle(){
   const vue = () => { const ctr = carte.getCenter(); if (!ctr) return null;
     const w = div.clientWidth, h = div.clientHeight, zoom = carte.getZoom(), z = 2 ** zoom, mc = monde(ctr.lat(), ctr.lng());
     return {w, h, zoom, z, ctr, m0: [mc[0] - w / 2 / z, mc[1] - h / 2 / z]}; };
-  // marqueur Google d'un projet : survol = bulle, clic = la carte zoome sur le projet et sa fiche s'ouvre
+  // marqueur Google d'un projet : survol = bulle, clic = la carte zoome sur le projet (moins près si la position n'est
+  // que celle de la commune) et sa fiche s'ouvre
   let surMarqueur = false;
-  const marqueur = p => {
-    const m = new AdvancedMarkerElement({position: {lat: p.pt[0], lng: p.pt[1]}, title: p.n || "Projet", gmpClickable: true});
-    m.addEventListener("gmp-click", () => { bulle(null); carte.panTo({lat: p.pt[0], lng: p.pt[1]}); if (carte.getZoom() < 16) carte.setZoom(16); openProjet(p.i); });
-    m.addEventListener("mouseenter", e => { surMarqueur = true; const r = div.getBoundingClientRect(); bulle(p, e.clientX - r.left, e.clientY - r.top, div.clientWidth); });
+  const marqueur = e => {
+    const k = COUL[e.c], pin = new PinElement(e.ap ? {background: k.pale, borderColor: k.fond, glyphColor: "#FFFFFF", scale: .85}
+                                                    : {background: k.fond, borderColor: k.bord, glyphColor: k.bord});
+    const m = new AdvancedMarkerElement({position: {lat: e.la, lng: e.lo}, title: e.p.n || "Projet", gmpClickable: true,
+      content: pin instanceof HTMLElement ? pin : pin.element, zIndex: e.ap ? 1 : 2});
+    m.addEventListener("gmp-click", () => { bulle(null); listeCarte(null); carte.panTo({lat: e.la, lng: e.lo});
+      const zv = e.ap ? 13 : 16; if (carte.getZoom() < zv) carte.setZoom(zv); openProjet(e.p.i); });
+    m.addEventListener("mouseenter", ev => { surMarqueur = true; const r = div.getBoundingClientRect(); bulle(e, ev.clientX - r.left, ev.clientY - r.top, div.clientWidth); });
     m.addEventListener("mouseleave", () => { surMarqueur = false; bulle(null); });
     return m;
   };
-  // regroupement : les projets d'une même case de 56 px (grille fixée sur le monde) forment une pastille ; un projet
-  // seul dans sa case a son marqueur Google ; plus de regroupement à partir du zoom ZOOM_SANS_GROUPE
-  g.regrouper = () => {
+  // regroupement par catégorie : les projets d'une même case de 56 px (grille fixée sur le monde) forment une pastille ;
+  // un projet seul dans sa case a son marqueur Google. À partir du zoom ZOOM_SANS_GROUPE, la case fait 1 px : seuls
+  // les projets au même point (centre de commune partagé) restent en pastille, qui ouvre leur liste
+  g.regrouper = nouveau => {
     const v = vue(); if (!v) return;
-    const CASE = 56, groupes = new Map(), seuls = new Map(), marge = CASE / v.z;
+    if (nouveau) { for (const m of g.marqueurs.values()) m.map = null; g.marqueurs.clear(); }
+    const CASE = v.zoom >= ZOOM_SANS_GROUPE ? 1 : 56, groupes = new Map(), seuls = new Map(), marge = 56 / v.z;
     const [x0, y0] = v.m0, x1 = x0 + v.w / v.z, y1 = y0 + v.h / v.z;
     for (const q of g.pts) {
       if (q.w[0] < x0 - marge || q.w[0] > x1 + marge || q.w[1] < y0 - marge || q.w[1] > y1 + marge) continue;
-      if (v.zoom >= ZOOM_SANS_GROUPE) { seuls.set(q.p.i, q.p); continue; }
-      const k = Math.floor(q.w[0] * v.z / CASE) + ":" + Math.floor(q.w[1] * v.z / CASE);
-      let gr = groupes.get(k); if (!gr) groupes.set(k, gr = {sx: 0, sy: 0, ps: []});
-      gr.sx += q.w[0]; gr.sy += q.w[1]; gr.ps.push(q.p);
+      const k = q.e.c + Math.floor(q.w[0] * v.z / CASE) + ":" + Math.floor(q.w[1] * v.z / CASE);
+      let gr = groupes.get(k); if (!gr) groupes.set(k, gr = {sx: 0, sy: 0, es: []});
+      gr.sx += q.w[0]; gr.sy += q.w[1]; gr.es.push(q.e);
     }
     g.pastilles = [];
     for (const gr of groupes.values()) {
-      if (gr.ps.length === 1) seuls.set(gr.ps[0].i, gr.ps[0]);
-      else g.pastilles.push({w: [gr.sx / gr.ps.length, gr.sy / gr.ps.length], ps: gr.ps});
+      if (gr.es.length === 1) seuls.set(gr.es[0].p.i, gr.es[0]);
+      else g.pastilles.push({w: [gr.sx / gr.es.length, gr.sy / gr.es.length], es: gr.es, c: gr.es[0].c});
     }
     // marqueurs : on garde ceux qui restent, on retire les autres, on crée les nouveaux
     for (const [i, m] of g.marqueurs) if (!seuls.has(i)) { m.map = null; g.marqueurs.delete(i); }
-    for (const [i, p] of seuls) if (!g.marqueurs.has(i)) { const m = marqueur(p); m.map = carte; g.marqueurs.set(i, m); }
+    for (const [i, e] of seuls) if (!g.marqueurs.has(i)) { const m = marqueur(e); m.map = carte; g.marqueurs.set(i, m); }
     g.dessiner();
   };
-  // pastilles : rouge des épingles, halo, nombre de projets en blanc ; taille selon le nombre
+  // pastilles : couleur de la catégorie, halo, nombre de projets en blanc ; taille selon le nombre ; plus claire si
+  // tous ses projets n'ont qu'une position approximative
   g.dessiner = () => {
     const cal = g.calque, pr = cal.getProjection(), v = vue(); if (!pr || !cal.cv || !v) return;
     const {w, h, z, m0} = v, dpr = devicePixelRatio || 1;
@@ -1752,14 +1791,15 @@ async function initGoogle(){
     c.textAlign = "center"; c.textBaseline = "middle";
     const ecran = [];
     for (const e of g.pastilles) {
-      const x = (e.w[0] - m0[0]) * z, y = (e.w[1] - m0[1]) * z, n = e.ps.length, r = Math.min(21, 11 + Math.log10(n) * 4);
+      const x = (e.w[0] - m0[0]) * z, y = (e.w[1] - m0[1]) * z, n = e.es.length, r = Math.min(21, 11 + Math.log10(n) * 4);
       if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue;
-      c.beginPath(); c.arc(x, y, r + 4, 0, 2 * Math.PI); c.fillStyle = "rgba(234,67,53,.28)"; c.fill();
-      c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fillStyle = "#EA4335"; c.fill();
-      c.lineWidth = 2; c.strokeStyle = "#FFFFFF"; c.stroke();
-      c.fillStyle = "#FFFFFF"; c.font = `700 ${n >= 1000 ? 11 : 12}px "DM Sans", system-ui, sans-serif`;
+      const k = COUL[e.c], pale = e.es.every(q => q.ap);
+      c.globalAlpha = .3; c.beginPath(); c.arc(x, y, r + 4, 0, 2 * Math.PI); c.fillStyle = k.fond; c.fill(); c.globalAlpha = 1;
+      c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fillStyle = pale ? k.pale : k.fond; c.fill();
+      c.lineWidth = 2; c.strokeStyle = pale ? k.fond : "#FFFFFF"; c.stroke();
+      c.fillStyle = pale ? k.bord : "#FFFFFF"; c.font = `700 ${n >= 1000 ? 11 : 12}px "DM Sans", system-ui, sans-serif`;
       c.fillText(n >= 10000 ? Math.round(n / 1000) + " k" : n >= 1000 ? (n / 1000).toFixed(1).replace(".", ",") + " k" : String(n), x, y + .5);
-      ecran.push({x, y, r: r + 3, ps: e.ps});
+      ecran.push({x, y, r: r + 3, es: e.es});
     }
     g.ecran = ecran;
   };
@@ -1774,16 +1814,19 @@ async function initGoogle(){
   carte.addListener("mousemove", ev => { const q = vise(ev), d = ev.domEvent, r = div.getBoundingClientRect();
     carte.setOptions({draggableCursor: q ? "pointer" : null});
     if (!q) { if (!surMarqueur) bulle(null); return; }
-    const tip = $("maptip"), x = d.clientX - r.left, y = d.clientY - r.top;
-    tip.innerHTML = `<b>${fmt(q.ps.length)} projets</b><br><span style="color:var(--muted)">Cliquer pour zoomer sur ce groupe</span>`;
+    const n = q.es.length, na = q.es.filter(e => e.ap).length, tip = $("maptip"), x = d.clientX - r.left, y = d.clientY - r.top;
+    tip.innerHTML = `<b>${fmt(n)} ${q.es[0].c === "S" ? "en service" : "projets"}</b>` +
+      `${na ? `<br>${na === n ? "tous" : fmt(na)} au centre de leur commune` : ""}<br><span style="color:var(--muted)">Cliquer pour ${carte.getZoom() >= ZOOM_SANS_GROUPE ? "voir la liste" : "zoomer sur ce groupe"}</span>`;
     tip.hidden = false; tip.style.left = Math.min(x + 12, div.clientWidth - 270) + "px"; tip.style.top = (y + 12) + "px"; });
   carte.addListener("mouseout", () => bulle(null));
-  carte.addListener("click", ev => { const q = vise(ev); if (!q) return;
-    // pastille : la carte se centre sur ses projets et zoome pour les faire tenir (calculé ici plutôt que fitBounds,
-    // dont l'animation se mêle au réglage suivant) ; au moins deux crans de plus, au plus le zoom sans regroupement
+  carte.addListener("click", ev => { const q = vise(ev); if (!q) { listeCarte(null); return; }
     bulle(null);
-    const ws = q.ps.map(p => monde(p.pt[0], p.pt[1])), xs = ws.map(v => v[0]), ys = ws.map(v => v[1]);
+    const ws = q.es.map(e => monde(e.la, e.lo)), xs = ws.map(v => v[0]), ys = ws.map(v => v[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    // projets au même point (ou zoom déjà maximal) : leur liste ; sinon la carte se centre sur eux et zoome pour les
+    // faire tenir (calculé ici plutôt que fitBounds, dont l'animation se mêle au réglage suivant)
+    if (carte.getZoom() >= ZOOM_SANS_GROUPE || (x1 - x0) * 2 ** ZOOM_SANS_GROUPE < 2 && (y1 - y0) * 2 ** ZOOM_SANS_GROUPE < 2) { listeCarte(q.es); return; }
+    listeCarte(null);
     const tient = Math.log2(Math.min((div.clientWidth - 100) / Math.max(x1 - x0, 1e-9), (div.clientHeight - 100) / Math.max(y1 - y0, 1e-9)));
     const cible = Math.min(ZOOM_SANS_GROUPE, Math.max(carte.getZoom() + 2, Math.floor(tient)));
     const yc = (y0 + y1) / 2, lat = Math.atan(Math.sinh(Math.PI * (1 - yc / 128))) * 180 / Math.PI;
@@ -1797,8 +1840,9 @@ async function carteD3(pts){
   if (!window.d3 || !DATA.deps || !DATA.deps.length) { $("m-info").textContent = "La carte n'est pas disponible dans cette vue."; return; }
   $("map").hidden = false;
   if (!MAP) MAP = initMap();
-  const pal = palette();
-  MAP.pts = ordrePts(pts).map(p => { const xy = MAP.proj([p.pt[1], p.pt[0]]); return xy ? {x: xy[0], y: xy[1], p, c: couleurPt(p, pal), r: rayonPt(p)} : null; }).filter(Boolean);
+  // positions approximatives d'abord (dessous), puis les précises par-dessus
+  MAP.pts = [...pts].sort((a, b) => b.ap - a.ap).map(e => { const xy = MAP.proj([e.lo, e.la]);
+    return xy ? {x: xy[0], y: xy[1], e, fond: e.ap ? COUL[e.c].pale : COUL[e.c].fond, bord: e.ap ? COUL[e.c].fond : COUL[e.c].bord, r: rayonPt(e.p)} : null; }).filter(Boolean);
   drawMap();
 }
 function initMap(){
@@ -1811,25 +1855,24 @@ function initMap(){
   const zoom = d3.zoom().scaleExtent([1, 60]).on("zoom", e => { m.t = e.transform; drawMap(); });
   d3.select(cv).call(zoom);
   const hit = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    return {p: pointProche(m.pts.map(q => ({x: m.t.applyX(q.x), y: m.t.applyY(q.y), p: q.p})), x, y), x, y}; };
-  cv.addEventListener("mousemove", e => { const h_ = hit(e); bulle(h_.p, h_.x, h_.y, m.w); });
+    return {e: pointProche(m.pts.map(q => ({x: m.t.applyX(q.x), y: m.t.applyY(q.y), e: q.e})), x, y), x, y}; };
+  cv.addEventListener("mousemove", e => { const h_ = hit(e); bulle(h_.e, h_.x, h_.y, m.w); });
   cv.addEventListener("mouseleave", () => bulle(null));
-  cv.addEventListener("click", e => { const h_ = hit(e); if (h_.p) openProjet(h_.p.i); });
+  cv.addEventListener("click", e => { const h_ = hit(e); if (h_.e) openProjet(h_.e.p.i); });
   return m;
 }
 function drawMap(){
   const m = MAP; if (!m) return; const c = m.ctx, k = m.t.k;
   c.setTransform(m.dpr, 0, 0, m.dpr, 0, 0); c.clearRect(0, 0, m.w, m.h); c.save(); c.translate(m.t.x, m.t.y); c.scale(k, k);
   c.fillStyle = "#FFFFFF"; c.strokeStyle = css("--line"); c.lineWidth = .8 / k; for (const d of m.deps) { c.fill(d); c.stroke(d); }
-  const ring = css("--bg");
   for (const q of m.pts) {
-    c.beginPath(); c.arc(q.x, q.y, q.r / Math.sqrt(k), 0, 2 * Math.PI); c.fillStyle = q.c; c.fill();
-    if (q.p.t === "O") { c.lineWidth = .6 / k; c.strokeStyle = ring; } else { c.lineWidth = 1.6 / k; c.strokeStyle = "#00352F"; }
-    c.stroke(); }
+    c.beginPath(); c.arc(q.x, q.y, q.r / Math.sqrt(k), 0, 2 * Math.PI); c.fillStyle = q.fond; c.fill();
+    c.lineWidth = 1.2 / k; c.strokeStyle = q.bord; c.stroke(); }
   c.restore();
 }
 addEventListener("resize", () => { if (MAP && !$("v-carte").hidden && !$("map").hidden) { MAP = null; renderMap(); } });
 $("m-quoi").onchange = () => renderMap();
+$("m-approx").onchange = () => renderMap();
 
 /* ---------------- navigation ---------------- */
 function show(v){ document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.v === v));

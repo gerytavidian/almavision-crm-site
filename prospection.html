@@ -411,6 +411,15 @@ textarea.note{width:100%;min-height:70px;border:1px solid var(--line);border-rad
 .mapwrap{position:relative;border-radius:var(--r);overflow:hidden;background:var(--cloud)}
 #map{display:block;width:100%;cursor:grab;touch-action:none}#map[hidden],#gmap[hidden]{display:none}#gmap{width:100%}
 .maptip{position:absolute;z-index:3;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:7px 10px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,30,25,.14);max-width:260px}
+.maplist{position:absolute;z-index:4;top:10px;right:60px;width:min(340px,calc(100% - 80px));max-height:calc(100% - 20px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 6px 20px rgba(0,30,25,.2);font-size:13px}
+.maplist[hidden]{display:none}
+.maplist .t{position:sticky;top:0;background:var(--bg);display:flex;gap:8px;align-items:flex-start;padding:9px 10px 7px 12px;border-bottom:1px solid var(--line);font-weight:700}
+.maplist .t span{flex:1}.maplist .t small{display:block;font-weight:400;color:var(--muted)}
+.maplist .t button{border:0;background:none;cursor:pointer;font-size:17px;line-height:1;color:var(--ink2)}
+.maplist ul{list-style:none;margin:0;padding:4px 0}
+.maplist li button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 12px;cursor:pointer;color:var(--ink)}
+.maplist li button:hover{background:var(--accent-weak)}.maplist li small{color:var(--muted)}
+.maplist li i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--ink2);margin:10px 0}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:var(--r);font-size:13.5px;z-index:60;max-width:90vw}
@@ -516,16 +525,15 @@ textarea.note{width:100%;min-height:70px;border:1px solid var(--line);border-rad
   </section>
 
   <section id="v-carte" class="panel" hidden>
-    <p style="margin:0 0 6px;color:var(--ink2)">La carte montre les projets de votre dernière recherche qui ont une position précise (onglet Projets, ou les projets des sociétés trouvées dans l'onglet Sociétés). Molette pour zoomer, clic pour ouvrir la fiche.</p>
+    <p style="margin:0 0 6px;color:var(--ink2)">La carte montre les projets de votre dernière recherche (onglet Projets, ou les projets des sociétés trouvées dans l'onglet Sociétés) : en vert ceux en service, en rouge les autres projets ; en pâle ceux dont on ne connaît que la commune. Molette pour zoomer, clic pour ouvrir la fiche.</p>
     <div class="mapbar"><label>Afficher <select id="m-quoi" aria-label="Ce que la carte affiche">
-      <option value="">tous les résultats de la recherche</option>
-      <option value="O">seulement les toitures OpenStreetMap</option>
-      <option value="S">seulement les centrales en service</option>
-      <option value="L">seulement les lauréats non retrouvés</option>
-      <option value="D">seulement les projets en développement</option>
-      <option value="C">seulement les chantiers</option></select></label></div>
+      <option value="">en service et projets</option>
+      <option value="S">seulement en service</option>
+      <option value="P">seulement les projets</option></select></label>
+      <label style="margin-left:14px"><input type="checkbox" id="m-approx" checked> positions approximatives (centre de la commune)</label></div>
     <div class="legend" id="legend"></div>
-    <div class="mapwrap" id="mapwrap"><canvas id="map" aria-label="Carte des cibles"></canvas><div class="maptip" id="maptip" hidden></div></div>
+    <div class="mapwrap" id="mapwrap"><canvas id="map" aria-label="Carte des cibles"></canvas><div class="maptip" id="maptip" hidden></div>
+      <div class="maplist" id="maplist" hidden></div></div>
     <p class="saved" id="m-info" style="margin-top:8px"></p>
   </section>
 </main>
@@ -618,6 +626,6 @@ textarea.note{width:100%;min-height:70px;border:1px solid var(--line);border-rad
 <script src="modules/prospection/prospection.js?v=8f6f981d89"></script>
 
 <div id="chargement" class="chargement" role="status">Chargement de la base de prospection…</div>
-<script src="js/prospection-1-16cbc42b28.js"></script>
+<script src="js/prospection-1-d3bb656ea5.js"></script>
 
 </body></html>
