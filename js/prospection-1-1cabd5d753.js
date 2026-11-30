@@ -1685,11 +1685,11 @@ async function carteGoogle(pts){
   GMAP.dessiner();
 }
 async function initGoogle(){
-  const {Map, OverlayView} = await google.maps.importLibrary("maps");
+  const {Map: CarteGoogle, OverlayView} = await google.maps.importLibrary("maps");   // renommée : Map reste le dictionnaire JS
   const wrap = $("mapwrap"), div = document.createElement("div");
   div.id = "gmap"; div.style.height = Math.max(420, Math.min(wrap.clientWidth * .9, innerHeight - 220)) + "px"; wrap.prepend(div);
   const fond = store.get("carte-fond");
-  const carte = new Map(div, {center: {lat: 46.6, lng: 2.4}, zoom: 6, mapTypeId: ["roadmap", "satellite", "hybrid", "terrain"].includes(fond) ? fond : "roadmap",
+  const carte = new CarteGoogle(div, {center: {lat: 46.6, lng: 2.4}, zoom: 6, mapTypeId: ["roadmap", "satellite", "hybrid", "terrain"].includes(fond) ? fond : "roadmap",
     clickableIcons: false, gestureHandling: "greedy", streetViewControl: true, fullscreenControl: true, mapTypeControl: true});
   carte.addListener("maptypeid_changed", () => store.set("carte-fond", carte.getMapTypeId()));
   const g = {carte, div, pts: [], ecran: []}, PIN = new Path2D(EPINGLE);
