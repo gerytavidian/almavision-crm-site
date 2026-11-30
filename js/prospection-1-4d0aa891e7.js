@@ -1764,14 +1764,16 @@ async function initGoogle(){
     const [x0, y0] = v.m0, x1 = x0 + v.w / v.z, y1 = y0 + v.h / v.z;
     for (const q of g.pts) {
       if (q.w[0] < x0 - marge || q.w[0] > x1 + marge || q.w[1] < y0 - marge || q.w[1] > y1 + marge) continue;
-      const k = q.e.c + Math.floor(q.w[0] * v.z / CASE) + ":" + Math.floor(q.w[1] * v.z / CASE);
-      let gr = groupes.get(k); if (!gr) groupes.set(k, gr = {sx: 0, sy: 0, es: []});
+      const cel = Math.floor(q.w[0] * v.z / CASE) + ":" + Math.floor(q.w[1] * v.z / CASE), k = q.e.c + cel;
+      let gr = groupes.get(k); if (!gr) groupes.set(k, gr = {sx: 0, sy: 0, es: [], cel});
       gr.sx += q.w[0]; gr.sy += q.w[1]; gr.es.push(q.e);
     }
     g.pastilles = [];
     for (const gr of groupes.values()) {
-      if (gr.es.length === 1) seuls.set(gr.es[0].p.i, gr.es[0]);
-      else g.pastilles.push({w: [gr.sx / gr.es.length, gr.sy / gr.es.length], es: gr.es, c: gr.es[0].c});
+      if (gr.es.length === 1) { seuls.set(gr.es[0].p.i, gr.es[0]); continue; }
+      const c = gr.es[0].c, autre = groupes.get((c === "S" ? "P" : "S") + gr.cel);
+      // pastille verte et rouge dans la même case : côte à côte (verte à gauche) au lieu de l'une sur l'autre
+      g.pastilles.push({w: [gr.sx / gr.es.length, gr.sy / gr.es.length], es: gr.es, c, dx: autre && autre.es.length > 1 ? (c === "S" ? -1 : 1) : 0});
     }
     // marqueurs : on garde ceux qui restent, on retire les autres, on crée les nouveaux
     for (const [i, m] of g.marqueurs) if (!seuls.has(i)) { m.map = null; g.marqueurs.delete(i); }
@@ -1791,7 +1793,7 @@ async function initGoogle(){
     c.textAlign = "center"; c.textBaseline = "middle";
     const ecran = [];
     for (const e of g.pastilles) {
-      const x = (e.w[0] - m0[0]) * z, y = (e.w[1] - m0[1]) * z, n = e.es.length, r = Math.min(21, 11 + Math.log10(n) * 4);
+      const n = e.es.length, r = Math.min(21, 11 + Math.log10(n) * 4), x = (e.w[0] - m0[0]) * z + e.dx * (r + 2), y = (e.w[1] - m0[1]) * z;
       if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue;
       const k = COUL[e.c], pale = e.es.every(q => q.ap);
       c.globalAlpha = .3; c.beginPath(); c.arc(x, y, r + 4, 0, 2 * Math.PI); c.fillStyle = k.fond; c.fill(); c.globalAlpha = 1;
