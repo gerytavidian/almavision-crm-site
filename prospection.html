@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; connect-src https://sdljbmsiiheoltlixlrr.supabase.co wss://sdljbmsiiheoltlixlrr.supabase.co https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'self' https://*.google.com; worker-src 'self' blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin"><title>Prospection Projet · Almavision</title><link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="plateforme/coquille.css?v=cc07e53459"></head><body>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; connect-src https://sdljbmsiiheoltlixlrr.supabase.co wss://sdljbmsiiheoltlixlrr.supabase.co https://api-adresse.data.gouv.fr https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'self' https://*.google.com; worker-src 'self' blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin"><title>Prospection Projet · Almavision</title><link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="plateforme/coquille.css?v=cc07e53459"></head><body>
 <script type="application/json" id="plateforme-config">{"url": "https://sdljbmsiiheoltlixlrr.supabase.co", "cle": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkbGpibXNpaWhlb2x0bGl4bHJyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MjQ0MDUsImV4cCI6MjEwNzEwMDQwNX0.rtelLOAYD-Blu_I2px-7hEmhJ0wQItG-YcQh0QqVWlM", "module": "prospection", "modules": [{"id": "prospection", "nom": "Prospection Projet", "page": "prospection.html", "ordre": 10, "description": "Sociétés et projets photovoltaïques à prospecter : recherche Corpo et Projets, suivi de l'équipe, tâches, carte.", "statut": "en service", "double_auth": false}, {"id": "dataroom", "nom": "Data Room Access", "page": "dataroom.html", "ordre": 20, "description": "Data rooms personnalisables pour les opérations, fichiers dans le SharePoint d'Almavision.", "statut": "en co-construction", "double_auth": true, "page_invites": "acheteur.html"}, {"id": "valorisations", "nom": "Valorisations", "page": "valorisations.html", "ordre": 30, "description": "Valorisation de portefeuilles photovoltaïques : documents, hypothèses Bas / Central / Haut, modèle Excel rempli et note PDF.", "statut": "en développement", "double_auth": true}, {"id": "pilotage", "nom": "Pilotage", "page": "pilotage.html", "ordre": 40, "description": "Suivi de la plateforme : qualité de la donnée de la Prospection, avancement, et utilisation par l'équipe (Prospection, Data Room, questions posées à Claude).", "statut": "en service", "double_auth": false}], "google_maps": "AIzaSyBd1OWHeVn_pgAvuJ2ny7E6A_029OdkJCM", "google_maps_id": "635a9efd11bbf7c3e39c50e5"}</script>
 <title>Prospection Almavision</title>
 <style>
@@ -411,6 +411,20 @@ textarea.note{width:100%;min-height:70px;border:1px solid var(--line);border-rad
 .mapwrap{position:relative;border-radius:var(--r);overflow:hidden;background:var(--cloud)}
 #map{display:block;width:100%;cursor:grab;touch-action:none}#map[hidden],#gmap[hidden]{display:none}#gmap{width:100%}
 .maptip{position:absolute;z-index:3;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:7px 10px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,30,25,.14);max-width:260px}
+/* groupes de projets sur la carte Google (marqueurs) : pastille verte (en service) et rouge (projets) côte à côte */
+.gm-grp{display:flex;transform:translateY(50%);border-radius:999px;overflow:hidden;cursor:pointer;font:700 12px/1 "DM Sans",system-ui,sans-serif;color:#fff;box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.3)}
+.gm-grp span{padding:6px 8px;min-width:26px;text-align:center}
+.gm-grp .s{background:#1E8E3E}.gm-grp .p{background:#EA4335}
+.gm-grp .s.pa{background:#A8DAB5;color:#0D652D}.gm-grp .p.pa{background:#F6AEA9;color:#A50E0E}
+.gm-grp.g2 span{padding:8px 10px;font-size:13px}.gm-grp.g3 span{padding:10px 12px;font-size:14px}
+/* recherche sur la carte : projets de la carte et adresses (Base Adresse Nationale) */
+.mcherche{position:relative;display:inline-block;margin-left:14px;vertical-align:middle}
+.mcherche input{width:min(340px,70vw);border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;background:var(--bg)}
+.mcherche ul{position:absolute;left:0;top:calc(100% + 4px);z-index:20;width:min(420px,90vw);max-height:360px;overflow:auto;margin:0;padding:4px 0;list-style:none;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px rgba(0,30,25,.18)}
+.mcherche ul[hidden]{display:none}
+.mcherche li button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 12px;cursor:pointer;color:var(--ink);font-size:13px}
+.mcherche li button:hover,.mcherche li button.act{background:var(--accent-weak)}
+.mcherche li small{color:var(--muted)}.mcherche li.h{padding:6px 12px 2px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
 .maplist{position:absolute;z-index:4;top:10px;right:60px;width:min(340px,calc(100% - 80px));max-height:calc(100% - 20px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 6px 20px rgba(0,30,25,.2);font-size:13px}
 .maplist[hidden]{display:none}
 .maplist .t{position:sticky;top:0;background:var(--bg);display:flex;gap:8px;align-items:flex-start;padding:9px 10px 7px 12px;border-bottom:1px solid var(--line);font-weight:700}
@@ -530,7 +544,9 @@ textarea.note{width:100%;min-height:70px;border:1px solid var(--line);border-rad
       <option value="">en service et projets</option>
       <option value="S">seulement en service</option>
       <option value="P">seulement les projets</option></select></label>
-      <label style="margin-left:14px"><input type="checkbox" id="m-approx" checked> positions approximatives (centre de la commune)</label></div>
+      <label style="margin-left:14px"><input type="checkbox" id="m-approx" checked> positions approximatives (centre de la commune)</label>
+      <span class="mcherche"><input type="search" id="m-cherche" placeholder="Chercher un projet, une société, une commune, une adresse…" aria-label="Chercher sur la carte" autocomplete="off">
+        <ul id="m-sugg" hidden></ul></span></div>
     <div class="legend" id="legend"></div>
     <div class="mapwrap" id="mapwrap"><canvas id="map" aria-label="Carte des cibles"></canvas><div class="maptip" id="maptip" hidden></div>
       <div class="maplist" id="maplist" hidden></div></div>
@@ -623,9 +639,9 @@ textarea.note{width:100%;min-height:70px;border:1px solid var(--line);border-rad
   </form>
 </div>
 <script src="plateforme/coquille.js?v=169ff4ab4f"></script>
-<script src="modules/prospection/prospection.js?v=d8c5e3c8e1"></script>
+<script src="modules/prospection/prospection.js?v=1bf12d470b"></script>
 
 <div id="chargement" class="chargement" role="status">Chargement de la base de prospection…</div>
-<script src="js/prospection-1-4d0aa891e7.js"></script>
+<script src="js/prospection-1-e51fd0c2f5.js"></script>
 
 </body></html>

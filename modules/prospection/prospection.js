@@ -8,11 +8,18 @@ window.__pret = (async () => {
   "use strict";
   const P = await window.plateforme.pret;
   const sb = P.sb, session = P.session, prenom = P.moi.prenom;
-  window.__lib = {d3: "vendor/d3.min.js", xlsx: "vendor/xlsx.full.min.js"};
+  window.__lib = {d3: "vendor/d3.min.js", xlsx: "vendor/xlsx.full.min.js", supercluster: "vendor/supercluster.min.js"};
   // clé Google Maps du site (clé de navigateur, limitée au site chez Google) : sans elle, la carte simple d3
   const conf = JSON.parse(document.getElementById("plateforme-config").textContent);
   if (conf.google_maps) window.__gmaps = conf.google_maps;
   if (conf.google_maps_id) window.__gmapsId = conf.google_maps_id;   // identifiant de carte (marqueurs de Google)
+  // recherche d'adresses et de communes de la carte : Base Adresse Nationale (service public, sans clé, seule adresse
+  // ajoutée à la règle CSP du module) ; seul le texte tapé est envoyé, sans l'adresse de la page
+  window.__adresses = async q => {
+    const r = await fetch("https://api-adresse.data.gouv.fr/search/?" + new URLSearchParams({q, limit: "6", autocomplete: "1"}),
+      {referrerPolicy: "no-referrer", credentials: "omit"});
+    return r.ok ? r.json() : {features: []};
+  };
 
   // Données de l'application : gzip en base64, décompressé dans le navigateur.
   // Cache local (trafic) : un membre de l'équipe qui a choisi « Rester connecté » garde les fichiers compressés sur

@@ -884,7 +884,7 @@ $("rbulk-go").onclick = () => appliquerFiches([...[...SEL.k.ids].map(id => ["k",
 
 /* ---------------- Recherche Projets ---------------- */
 const TP = {S:"En service", C:"En construction ou en préparation", L:"Lauréat non retrouvé au registre", D:"En développement",
-            O:"Vu sur OpenStreetMap (non rattaché)"};
+            O:"En service"};   // toiture vue sur OpenStreetMap (code O gardé en interne : source, fusion, IA)
 const ETP = {I:"En instruction", X:"Sans suite connue (plus de 3 ans)", A:"Lauréat, pas encore construit", E:"Construit depuis"};
 const PRAISONS = {sans_suite: ["w", "Avis environnemental de plus de 3 ans, ni lauréat ni construit : projet bloqué ou à reprendre, à vendre."],
   a_construire: ["w", "Lauréat d'un appel d'offres mais pas encore construit : projet prêt à construire, cessible."],
@@ -941,7 +941,7 @@ const projetTrouve = (l, q) => { const w = fold(q).split(/\s+/).filter(Boolean);
 function pmatch(p, f){
   if (f.q && !fold(f.q).split(/\s+/).filter(Boolean).every(w => p._txt.includes(w))) return false;
   if (f.k && p.k !== f.k) return false;
-  if (f.ts.length && !f.ts.includes(p.t)) return false;
+  if (f.ts.length && !f.ts.includes(p.t === "O" ? "S" : p.t)) return false;   // toitures OpenStreetMap = en service
   if (f.ets.length && !f.ets.includes(p.et)) return false;
   if (f.prs.length && !f.prs.includes(p.pr)) return false;
   if (f.regs.length && !f.regs.some(x => fold(p.regn).includes(fold(x)))) return false;
@@ -975,7 +975,7 @@ function pquery(f){ const r = PROJ.filter(p => pmatch(p, f));
   return trier(r, CLES_P[f.sort] || CLES_P.score, f.dir || SENS_DEFAUT[f.sort] || -1); }
 const PSRC = {...SRC, M: "Avis environnementaux (MRAe et projets-environnement.gouv.fr)", O: "OpenStreetMap"};
 const SPEC_P = () => [
-  {g: "Projet", items: [{t: "multi", k: "ts", lab: "Type de projet", opts: Object.entries(TP)}, {t: "multi", k: "ets", lab: "Étape (projets en développement)", opts: Object.entries(ETP)},
+  {g: "Projet", items: [{t: "multi", k: "ts", lab: "Type de projet", opts: Object.entries(TP).filter(([k]) => k !== "O")}, {t: "multi", k: "ets", lab: "Étape (projets en développement)", opts: Object.entries(ETP)},
     {t: "multi", k: "tys", lab: "Installation", opts: [...new Set(PROJ.map(p => p.ty).filter(Boolean))].sort().map(t => [t, TYPES[t] || t])}]},
   {g: "Puissance et dates", items: [{t: "range", k: "kw", lab: "Puissance", unit: "MW", mult: 1000},
     {t: "range", k: "ms", lab: "Mise en service (ou date de l'avis)", unit: "année", step: 1, fmt: an},
@@ -1022,7 +1022,7 @@ function ligneProjet(p){
     return `<div class="row p ${openP === p.i ? "sel" : ""}" data-p="${esc(p.i)}" role="button" tabindex="0">
     <div><div class="t">${esc(p.n || "Projet sans nom")}</div><div class="s">${esc([p.com, p.dep ? "(" + p.dep + ")" : "", p.regn].filter(Boolean).join(" "))}</div><div class="prov">${esc([...new Set(pSources(p).map(COURT))].join(", "))}</div></div>
     <div class="k"><b>${p.kw ? (p.kwe ? "≈ " : "") + mw(p.kw) : "–"}</b>${p.kwe ? `<div class="s" title="Puissance estimée d'après la surface de la toiture dessinée dans OpenStreetMap (0,15 kW par m²), souvent surestimée">estimés</div>` : ""}</div>
-    <div class="k"><span class="tp ${esc(p.t)}">${esc(TP[p.t])}</span><div style="margin-top:3px">${p.t === "D" ? esc(ETP[p.et] || "") + (p.dt ? ` · avis ${p.dt.slice(0, 4)}` : "") : p.ao ? aoHtml(p.ao) : ""}${p.fc ? ` <span class="tag ${p.fc <= 2031 ? "warn" : ""}">fin ${esc(p.fc)}</span>` : ""}${p.ms ? ` <span class="saved">MES ${p.ms}</span>` : ""}</div></div>
+    <div class="k"><span class="tp ${p.t === "O" ? "S" : esc(p.t)}">${esc(TP[p.t])}</span><div style="margin-top:3px">${p.t === "D" ? esc(ETP[p.et] || "") + (p.dt ? ` · avis ${p.dt.slice(0, 4)}` : "") : p.ao ? aoHtml(p.ao) : ""}${p.fc ? ` <span class="tag ${p.fc <= 2031 ? "warn" : ""}">fin ${esc(p.fc)}</span>` : ""}${p.ms ? ` <span class="saved">MES ${p.ms}</span>` : ""}</div></div>
     <div class="k">${p.k ? `<span class="owner" data-open="${esc(p.k)}">${esc(p.owner)}</span>` : p.owner ? esc(p.owner) : `<span style="color:var(--muted)">inconnu</span>`}${p.por && p.t === "D" && p.por !== p.owner ? `<div class="s">${esc(p.por)}</div>` : ""}
       ${p.cand ? `<div class="s">Candidat : ${esc(p.cand.nom)}${p.cand.sn ? ` · SIREN ${esc(p.cand.sn)}` : ""}</div>` : ""}${p.fa ? `<div class="s">Groupe : ${esc(p.fa)}</div>` : ""}</div>
     <div>${postitP(p)}</div>
@@ -1054,7 +1054,7 @@ function openProjet(i){
   const ts = Object.entries(taches).filter(([, t]) => pids(p).includes(t.p) || (p.k && t.k === p.k)).sort((a, b) => (a[1].fait - b[1].fait) || (a[1].ech || "9").localeCompare(b[1].ech || "9"));
   const d = $("drawer"); d.hidden = false; d.classList.add("wide");
   d.innerHTML = `<div class="dh"><div class="top"><span class="hex ${esc(p.pr)}">${esc(p.pr)}</span><div><h2>${esc(p.n || "Projet")}</h2>
-    <div class="meta"><span class="tp ${esc(p.t)}">${esc(TP[p.t])}</span>${p.t === "D" && p.et ? `<span>${esc(ETP[p.et])}</span>` : ""}<span>${esc([p.com, p.dep ? "(" + p.dep + ")" : "", p.regn].filter(Boolean).join(" "))}</span>${p.kw ? `<span><b style="color:#fff">${mw(p.kw)}</b></span>` : ""}</div></div>
+    <div class="meta"><span class="tp ${p.t === "O" ? "S" : esc(p.t)}">${esc(TP[p.t])}</span>${p.t === "D" && p.et ? `<span>${esc(ETP[p.et])}</span>` : ""}<span>${esc([p.com, p.dep ? "(" + p.dep + ")" : "", p.regn].filter(Boolean).join(" "))}</span>${p.kw ? `<span><b style="color:#fff">${mw(p.kw)}</b></span>` : ""}</div></div>
     <button class="x" id="close" aria-label="Fermer la fiche">×</button></div>
     <div class="acts">${l ? `<button class="btn primary small" id="to-soc">Fiche de la société : ${esc(l.s)}</button>` : ""}${l && l.te ? `<a class="btn small ghost" href="tel:${esc(l.te.replace(/\s/g, ""))}" style="text-decoration:none">Appeler ${esc(l.te)}</a>` : ""}${p.u ? `<a class="btn small ghost" href="${esc(p.u)}" target="_blank" rel="noopener" style="text-decoration:none">Lire l'avis (PDF)</a>` : ""}${p.uc ? `<a class="btn small ghost" href="${esc(p.uc)}" target="_blank" rel="noopener" style="text-decoration:none" title="Copie gardée par Almavision, si le site officiel ne répond pas">Copie archivée</a>` : ""}${lienCarte(p)}</div></div>
   <div class="db">
@@ -1134,7 +1134,7 @@ function identite(p, l){
   const sPrin = p.t === "D" || p.t === "O" ? p.dsrc : (sl[0] || [])[1] || "";
   const c = p.cand, rows = [];
   const add = (lab, val, src) => { if (val) rows.push(`<div class="idr" tabindex="0"><div class="idl">${lab}</div><div class="idv">${val}${src ? `<span class="ids">${esc(src)}</span>` : ""}</div></div>`); };
-  add("Type", `<span class="tp ${esc(p.t)}">${esc(TP[p.t])}</span>${p.t === "D" && p.et ? ` ${esc(ETP[p.et])}` : ""}`, p.t === "L" ? "Liste CRE, puis recherche dans le registre national (non retrouvé)" : sPrin);
+  add("Type", `<span class="tp ${p.t === "O" ? "S" : esc(p.t)}">${esc(TP[p.t])}</span>${p.t === "D" && p.et ? ` ${esc(ETP[p.et])}` : ""}`, p.t === "L" ? "Liste CRE, puis recherche dans le registre national (non retrouvé)" : sPrin);
   add("Puissance", p.kw ? (p.kwe ? `<b>≈ ${mw(p.kw)}</b> <span class="tag warn">estimation</span> <span class="saved">d'après la surface de la toiture (0,15 kW par m²) : souvent surestimée, OpenStreetMap trace parfois le contour du bâtiment entier</span>` : `<b>${mw(p.kw)}</b>`) : "", p.cre ? sCre : p.t === "D" ? p.dsrc + " (lu par Claude)" : sOdre || sPrin);
   add("Surface de la toiture", p.m2 ? `${fmt(p.m2)} m² <span class="saved">(contour dessiné dans OpenStreetMap, parfois tout le bâtiment)</span>` : "", p.dsrc);
   const lieu = [p.com, p.dep ? "(" + p.dep + ")" : "", p.regn].filter(Boolean).join(" ");
@@ -1226,7 +1226,7 @@ function pfromAI(j){
   const a = x => Array.isArray(x) ? x : x ? [x] : [];
   const f = {...PF0(), sort: ["score","kw","fc","dt","nom"].includes(j.tri) ? j.tri : "score"};
   f.dir = j.sens === "croissant" ? 1 : j.sens === "decroissant" ? -1 : null;
-  f.q = j.texte || ""; f.ts = a(j.types).filter(t => TP[t]); f.ets = a(j.etapes).filter(t => ETP[t]); f.prs = [];
+  f.q = j.texte || ""; f.ts = [...new Set(a(j.types).filter(t => TP[t]).map(t => t === "O" ? "S" : t))]; f.ets = a(j.etapes).filter(t => ETP[t]); f.prs = [];
   f.regs = a(j.regions).filter(r => REGIONS.includes(r)); f.deps = a(j.departements).map(d => String(d).toUpperCase().padStart(2, "0"));
   f.kw_min = j.puissance_min_kw != null ? +j.puissance_min_kw : null; f.kw_max = j.puissance_max_kw != null ? +j.puissance_max_kw : null;
   f.fc_max = j.fin_contrat_avant ? +j.fin_contrat_avant : null; f.fc_min = j.fin_contrat_apres ? +j.fin_contrat_apres : null;
@@ -1335,7 +1335,7 @@ function setHero(){
   $("fz-c").hidden = pj; $("fz-p").hidden = !pj;
   $("hero-e").textContent = pj ? "Prospection · Projets" : "Prospection · Sociétés";
   $("hero-t").innerHTML = pj ? "Trouvez des <span>projets à vendre</span>" : "Trouvez vos prochaines <span>cibles</span>";
-  $("hero-sub").textContent = pj ? `${fmt(PROJ.length)} projets : centrales en service, lauréats CRE, projets en développement${NB_OSM ? `, et ${fmt(NB_OSM)} toitures vues sur OpenStreetMap (filtre « Type de projet »)` : ""} · liés à leur société propriétaire`
+  $("hero-sub").textContent = pj ? `${fmt(PROJ.length)} projets : centrales en service, lauréats CRE, projets en développement${NB_OSM ? ` (dont ${fmt(NB_OSM)} toitures en service vues sur OpenStreetMap)` : ""} · liés à leur société propriétaire`
     : `${fmt(LEADS.length)} propriétaires et développeurs de centrales solaires, classés selon leur probabilité d'avoir des actifs ou des projets à vendre · données du ${DATA.genere}`;
   $("q").placeholder = pj ? "Décrivez les projets que vous cherchez, ou tapez un nom de projet, une commune, un propriétaire…" : "Décrivez les leads que vous cherchez, ou tapez un nom de société, de projet, un SIREN, une ville…";
   $("q").value = pj ? PF.q : F.q;
@@ -1602,7 +1602,6 @@ document.addEventListener("keydown", e => { if (e.target.closest && e.target.clo
 let MAP = null, GMAP = null, gmPret = null, gmPanne = false, gmVus = "";
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const MAX_CARTE = 60000;   // toute une recherche tient sur la carte
-const ZOOM_SANS_GROUPE = 15;   // à partir de ce zoom, seuls les projets au même point restent regroupés
 // couleurs des deux catégories : vert et rouge de Google ; pâles pour les positions approximatives
 const COUL = {S: {fond: "#1E8E3E", bord: "#137333", pale: "#A8DAB5", nom: "En service"},
               P: {fond: "#EA4335", bord: "#B31412", pale: "#F6AEA9", nom: "Projet"}};
@@ -1664,7 +1663,7 @@ async function renderMap(){
   $("legend").innerHTML = ["S", "P"].map(c => `<span>${google ? epingleSvg(COUL[c].fond, COUL[c].bord) : rond(COUL[c].fond, COUL[c].bord)}${c === "S"
       ? "En service (centrales construites, toitures OpenStreetMap)" : "Projet (en développement, lauréat, chantier)"}</span>`).join("") +
     `<span>${google ? epingleSvg(COUL.P.pale, COUL.P.fond) : rond(COUL.P.pale, COUL.P.fond)}Couleur pâle : position approximative (centre de la commune)</span>` +
-    (google ? `<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><circle cx="8" cy="8" r="7" fill="${COUL.P.fond}" stroke="#fff" stroke-width="1.5"/><text x="8" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">n</text></svg>Groupe de projets proches (clic : zoom, ou liste s'ils sont au même point)</span>` : "");
+    (google ? `<span><span class="gm-grp" style="display:inline-flex;transform:none;vertical-align:-2px;margin-right:6px;font-size:10px;box-shadow:none"><span class="s" style="padding:2px 5px;min-width:0">12</span><span class="p" style="padding:2px 5px;min-width:0">5</span></span>Groupe : nombre en service | nombre de projets (clic : zoom, ou liste s'ils sont au même endroit)</span>` : "");
   $("m-info").textContent = `${fmt(r.pts.length)} projet${r.pts.length > 1 ? "s" : ""} placé${r.pts.length > 1 ? "s" : ""}` +
     ` (${fmt(r.precis)} à position précise${r.approxCoche ? `, ${fmt(r.approx)} au centre de leur commune` : ""})` +
     (r.corpo ? ` : les projets des ${fmt(r.total)} sociétés de la dernière recherche dans Sociétés` : ` sur ${fmt(r.total)} trouvés par la dernière recherche dans Projets`) +
@@ -1699,9 +1698,11 @@ function chargerGoogle(){
 const monde = (lat, lon) => { const s = Math.sin(lat * Math.PI / 180); return [256 * (.5 + lon / 360), 256 * (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI))]; };
 async function carteGoogle(pts){
   await chargerGoogle();
+  if (!window.Supercluster) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = window.__lib.supercluster;
+    s.onload = ok; s.onerror = () => ko(new Error("bibliothèque de regroupement non chargée")); document.head.appendChild(s); });
   if (!GMAP) GMAP = await initGoogle();
   $("map").hidden = true; GMAP.div.hidden = false;
-  GMAP.pts = pts.map(e => ({e, w: monde(e.la, e.lo)}));
+  GMAP.charger(pts);
   // nouvelle recherche : la carte se cadre sur ses projets
   const vus = pts.length + ":" + (pts[0] && pts[0].p.i) + ":" + (pts.length && pts[pts.length - 1].p.i);
   if (vus !== gmVus && pts.length) {
@@ -1709,17 +1710,18 @@ async function carteGoogle(pts){
     const metro = pts.filter(e => e.la > 41 && e.la < 51.5 && e.lo > -5.5 && e.lo < 10);
     const b = new google.maps.LatLngBounds(); for (const e of metro.length ? metro : pts) b.extend({lat: e.la, lng: e.lo});
     GMAP.carte.fitBounds(b, 30);
-    google.maps.event.addListenerOnce(GMAP.carte, "idle", () => { if (GMAP.carte.getZoom() > 15) GMAP.carte.setZoom(15); });
   }
   gmVus = vus;
-  GMAP.regrouper(true);
+  GMAP.afficher();
 }
-/* Google Maps : chaque projet seul dans sa zone est un vrai marqueur de Google (AdvancedMarkerElement avec PinElement :
-   l'épingle de Google Maps, verte ou rouge, pâle si la position est approximative) ; les projets proches de même
-   catégorie sont regroupés en pastilles numérotées, dessinées dans un calque canvas (rapide pour des dizaines de
-   milliers de projets). Le regroupement est refait quand la carte s'arrête (« idle »). */
+/* Google Maps : regroupement par Supercluster (bibliothèque copiée dans vendor/, le moteur de MarkerClusterer de Google) :
+   l'index est construit une fois par recherche ; à chaque arrêt de la carte (« idle »), on demande les groupes et les
+   projets de la vue et on affiche de vrais marqueurs Google (AdvancedMarkerElement) : une pastille verte et rouge par
+   groupe (nombre en service, nombre de projets), l'épingle de Google Maps (PinElement) pour un projet seul. Les
+   marqueurs sont posés par Google : ils suivent la carte pendant les déplacements et le zoom, sans décalage. */
+const ZOOM_MAX_GROUPES = 17;   // au-delà, les projets encore groupés sont au même endroit (moins de 100 m) : leur liste
 async function initGoogle(){
-  const {Map: CarteGoogle, OverlayView} = await google.maps.importLibrary("maps");   // renommée : Map reste le dictionnaire JS
+  const {Map: CarteGoogle} = await google.maps.importLibrary("maps");   // renommée : Map reste le dictionnaire JS
   const {AdvancedMarkerElement, PinElement} = await google.maps.importLibrary("marker");
   const wrap = $("mapwrap"), div = document.createElement("div");
   div.id = "gmap"; div.style.height = Math.max(420, Math.min(wrap.clientWidth * .9, innerHeight - 220)) + "px"; wrap.prepend(div);
@@ -1729,112 +1731,117 @@ async function initGoogle(){
     mapTypeId: ["roadmap", "satellite", "hybrid", "terrain"].includes(fond) ? fond : "roadmap",
     clickableIcons: false, gestureHandling: "greedy", streetViewControl: true, fullscreenControl: true, mapTypeControl: true});
   carte.addListener("maptypeid_changed", () => store.set("carte-fond", carte.getMapTypeId()));
-  const g = {carte, div, pts: [], pastilles: [], ecran: [], marqueurs: new Map()};
-  class Calque extends OverlayView {
-    onAdd(){ this.cv = document.createElement("canvas"); Object.assign(this.cv.style, {position: "absolute", pointerEvents: "none"}); this.getPanes().overlayLayer.appendChild(this.cv); }
-    onRemove(){ this.cv.remove(); }
-    draw(){ g.dessiner(); }
-  }
-  g.calque = new Calque(); g.calque.setMap(carte);
-  // vue courante en coordonnées « monde » (coin haut gauche, échelle) : sert au regroupement et au dessin
-  const vue = () => { const ctr = carte.getCenter(); if (!ctr) return null;
-    const w = div.clientWidth, h = div.clientHeight, zoom = carte.getZoom(), z = 2 ** zoom, mc = monde(ctr.lat(), ctr.lng());
-    return {w, h, zoom, z, ctr, m0: [mc[0] - w / 2 / z, mc[1] - h / 2 / z]}; };
-  // marqueur Google d'un projet : survol = bulle, clic = la carte zoome sur le projet (moins près si la position n'est
-  // que celle de la commune) et sa fiche s'ouvre
-  let surMarqueur = false;
-  const marqueur = e => {
+  const g = {carte, div, es: [], index: null, marqueurs: new Map()};
+  const tip = (html, ev) => { const t = $("maptip"), r = div.getBoundingClientRect();
+    if (!html) { t.hidden = true; return; }
+    t.innerHTML = html; t.hidden = false;
+    t.style.left = Math.min(ev.clientX - r.left + 12, div.clientWidth - 270) + "px"; t.style.top = (ev.clientY - r.top + 12) + "px"; };
+  // index Supercluster : chaque projet compte en service (s) ou projet (p), et position approximative (sa, pa)
+  g.charger = es => {
+    g.es = es;
+    g.index = new Supercluster({radius: 60, maxZoom: ZOOM_MAX_GROUPES, minPoints: 2,
+      map: q => ({s: q.c === "S" ? 1 : 0, p: q.c === "P" ? 1 : 0, sa: q.c === "S" && q.ap ? 1 : 0, pa: q.c === "P" && q.ap ? 1 : 0}),
+      reduce: (a, b) => { a.s += b.s; a.p += b.p; a.sa += b.sa; a.pa += b.pa; }});
+    g.index.load(es.map((e, k) => ({type: "Feature", geometry: {type: "Point", coordinates: [e.lo, e.la]},
+      properties: {k, c: e.c, ap: e.ap}})));
+    for (const m of g.marqueurs.values()) m.map = null;
+    g.marqueurs.clear();
+  };
+  // marqueur d'un projet seul : épingle de Google, verte ou rouge, pâle si la position est approximative
+  const marqueurProjet = e => {
     const k = COUL[e.c], pin = new PinElement(e.ap ? {background: k.pale, borderColor: k.fond, glyphColor: "#FFFFFF", scale: .85}
                                                     : {background: k.fond, borderColor: k.bord, glyphColor: k.bord});
     const m = new AdvancedMarkerElement({position: {lat: e.la, lng: e.lo}, title: e.p.n || "Projet", gmpClickable: true,
       content: pin instanceof HTMLElement ? pin : pin.element, zIndex: e.ap ? 1 : 2});
-    m.addEventListener("gmp-click", () => { bulle(null); listeCarte(null); carte.panTo({lat: e.la, lng: e.lo});
+    m.addEventListener("gmp-click", () => { tip(null); listeCarte(null); carte.panTo({lat: e.la, lng: e.lo});
       const zv = e.ap ? 13 : 16; if (carte.getZoom() < zv) carte.setZoom(zv); openProjet(e.p.i); });
-    m.addEventListener("mouseenter", ev => { surMarqueur = true; const r = div.getBoundingClientRect(); bulle(e, ev.clientX - r.left, ev.clientY - r.top, div.clientWidth); });
-    m.addEventListener("mouseleave", () => { surMarqueur = false; bulle(null); });
+    m.addEventListener("mouseenter", ev => tip(bulleProjet(e), ev));
+    m.addEventListener("mouseleave", () => tip(null));
     return m;
   };
-  // regroupement par catégorie : les projets d'une même case de 56 px (grille fixée sur le monde) forment une pastille ;
-  // un projet seul dans sa case a son marqueur Google. À partir du zoom ZOOM_SANS_GROUPE, la case fait 1 px : seuls
-  // les projets au même point (centre de commune partagé) restent en pastille, qui ouvre leur liste
-  g.regrouper = nouveau => {
-    const v = vue(); if (!v) return;
-    if (nouveau) { for (const m of g.marqueurs.values()) m.map = null; g.marqueurs.clear(); }
-    const CASE = v.zoom >= ZOOM_SANS_GROUPE ? 1 : 56, groupes = new Map(), seuls = new Map(), marge = 56 / v.z;
-    const [x0, y0] = v.m0, x1 = x0 + v.w / v.z, y1 = y0 + v.h / v.z;
-    for (const q of g.pts) {
-      if (q.w[0] < x0 - marge || q.w[0] > x1 + marge || q.w[1] < y0 - marge || q.w[1] > y1 + marge) continue;
-      const cel = Math.floor(q.w[0] * v.z / CASE) + ":" + Math.floor(q.w[1] * v.z / CASE), k = q.e.c + cel;
-      let gr = groupes.get(k); if (!gr) groupes.set(k, gr = {sx: 0, sy: 0, es: [], cel});
-      gr.sx += q.w[0]; gr.sy += q.w[1]; gr.es.push(q.e);
-    }
-    g.pastilles = [];
-    for (const gr of groupes.values()) {
-      if (gr.es.length === 1) { seuls.set(gr.es[0].p.i, gr.es[0]); continue; }
-      const c = gr.es[0].c, autre = groupes.get((c === "S" ? "P" : "S") + gr.cel);
-      // pastille verte et rouge dans la même case : côte à côte (verte à gauche) au lieu de l'une sur l'autre
-      g.pastilles.push({w: [gr.sx / gr.es.length, gr.sy / gr.es.length], es: gr.es, c, dx: autre && autre.es.length > 1 ? (c === "S" ? -1 : 1) : 0});
-    }
-    // marqueurs : on garde ceux qui restent, on retire les autres, on crée les nouveaux
-    for (const [i, m] of g.marqueurs) if (!seuls.has(i)) { m.map = null; g.marqueurs.delete(i); }
-    for (const [i, e] of seuls) if (!g.marqueurs.has(i)) { const m = marqueur(e); m.map = carte; g.marqueurs.set(i, m); }
-    g.dessiner();
+  // marqueur d'un groupe : pastille « en service | projets » ; clic = zoom jusqu'à ce que le groupe s'ouvre, ou la
+  // liste de ses projets s'ils sont au même endroit
+  const marqueurGroupe = f => {
+    const q = f.properties, n = q.point_count, el = document.createElement("div");
+    el.className = "gm-grp" + (n >= 1000 ? " g3" : n >= 100 ? " g2" : "");
+    const court = x => x >= 10000 ? Math.round(x / 1000) + " k" : x >= 1000 ? (x / 1000).toFixed(1).replace(".", ",") + " k" : String(x);
+    el.innerHTML = (q.s ? `<span class="s${q.sa === q.s ? " pa" : ""}">${court(q.s)}</span>` : "") + (q.p ? `<span class="p${q.pa === q.p ? " pa" : ""}">${court(q.p)}</span>` : "");
+    const [lo, la] = f.geometry.coordinates;
+    const m = new AdvancedMarkerElement({position: {lat: la, lng: lo}, content: el, gmpClickable: true, zIndex: 10 + Math.min(n, 9999),
+      title: `${fmt(n)} projets`});
+    const z = g.index.getClusterExpansionZoom(q.cluster_id);
+    el.addEventListener("mouseenter", ev => tip(`<b>${fmt(n)} projets</b>` +
+      `${q.s ? `<br>${fmt(q.s)} en service${q.sa ? ` (${q.sa === q.s ? "tous" : fmt(q.sa)} au centre de leur commune)` : ""}` : ""}` +
+      `${q.p ? `<br>${fmt(q.p)} projets${q.pa ? ` (${q.pa === q.p ? "tous" : fmt(q.pa)} au centre de leur commune)` : ""}` : ""}` +
+      `<br><span style="color:var(--muted)">Cliquer pour ${z > ZOOM_MAX_GROUPES ? "voir la liste" : "zoomer"}</span>`, ev));
+    el.addEventListener("mouseleave", () => tip(null));
+    m.addEventListener("gmp-click", () => { tip(null);
+      if (z > ZOOM_MAX_GROUPES) { listeCarte(g.index.getLeaves(q.cluster_id, Infinity).map(l => g.es[l.properties.k])); return; }
+      listeCarte(null); carte.panTo({lat: la, lng: lo}); carte.setZoom(z); });
+    return m;
   };
-  // pastilles : couleur de la catégorie, halo, nombre de projets en blanc ; taille selon le nombre ; plus claire si
-  // tous ses projets n'ont qu'une position approximative
-  g.dessiner = () => {
-    const cal = g.calque, pr = cal.getProjection(), v = vue(); if (!pr || !cal.cv || !v) return;
-    const {w, h, z, m0} = v, dpr = devicePixelRatio || 1;
-    // le canevas couvre la vue, calé sur le centre de la carte (les bords peuvent faire le tour du monde quand on dézoome)
-    const pc = pr.fromLatLngToDivPixel(v.ctr);
-    Object.assign(cal.cv.style, {left: (pc.x - w / 2) + "px", top: (pc.y - h / 2) + "px", width: w + "px", height: h + "px"});
-    if (cal.cv.width !== w * dpr || cal.cv.height !== h * dpr) { cal.cv.width = w * dpr; cal.cv.height = h * dpr; }
-    const c = cal.cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-    c.textAlign = "center"; c.textBaseline = "middle";
-    const ecran = [];
-    for (const e of g.pastilles) {
-      const n = e.es.length, r = Math.min(21, 11 + Math.log10(n) * 4), x = (e.w[0] - m0[0]) * z + e.dx * (r + 2), y = (e.w[1] - m0[1]) * z;
-      if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue;
-      const k = COUL[e.c], pale = e.es.every(q => q.ap);
-      c.globalAlpha = .3; c.beginPath(); c.arc(x, y, r + 4, 0, 2 * Math.PI); c.fillStyle = k.fond; c.fill(); c.globalAlpha = 1;
-      c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fillStyle = pale ? k.pale : k.fond; c.fill();
-      c.lineWidth = 2; c.strokeStyle = pale ? k.fond : "#FFFFFF"; c.stroke();
-      c.fillStyle = pale ? k.bord : "#FFFFFF"; c.font = `700 ${n >= 1000 ? 11 : 12}px "DM Sans", system-ui, sans-serif`;
-      c.fillText(n >= 10000 ? Math.round(n / 1000) + " k" : n >= 1000 ? (n / 1000).toFixed(1).replace(".", ",") + " k" : String(n), x, y + .5);
-      ecran.push({x, y, r: r + 3, es: e.es});
-    }
-    g.ecran = ecran;
+  // affichage de la vue : groupes et projets de la vue (avec une marge), marqueurs gardés d'un arrêt à l'autre
+  g.afficher = () => {
+    const b = carte.getBounds(); if (!b || !g.index) return;
+    const ne = b.getNorthEast(), sw = b.getSouthWest(), dLo = (ne.lng() - sw.lng()) * .15, dLa = (ne.lat() - sw.lat()) * .15;
+    const zoom = Math.min(Math.round(carte.getZoom()), ZOOM_MAX_GROUPES);
+    const fs = sw.lng() > ne.lng() ? g.index.getClusters([-180, sw.lat() - dLa, 180, ne.lat() + dLa], zoom)
+      : g.index.getClusters([Math.max(-180, sw.lng() - dLo), Math.max(-85, sw.lat() - dLa), Math.min(180, ne.lng() + dLo), Math.min(85, ne.lat() + dLa)], zoom);
+    const voulus = new Map();
+    for (const f of fs) voulus.set(f.properties.cluster ? `g${zoom}:${f.properties.cluster_id}` : `p${f.properties.k}`, f);
+    for (const [cle, m] of g.marqueurs) if (!voulus.has(cle)) { m.map = null; g.marqueurs.delete(cle); }
+    for (const [cle, f] of voulus) if (!g.marqueurs.has(cle)) {
+      const m = f.properties.cluster ? marqueurGroupe(f) : marqueurProjet(g.es[f.properties.k]);
+      m.map = carte; g.marqueurs.set(cle, m); }
   };
-  let attente = 0;
-  carte.addListener("bounds_changed", () => { if (!attente) attente = requestAnimationFrame(() => { attente = 0; g.dessiner(); }); });
-  carte.addListener("idle", () => g.regrouper());
-  // pastille visée par le pointeur (les marqueurs Google gèrent eux-mêmes survol et clic)
-  const vise = ev => { const d = ev.domEvent; if (!d || !("clientX" in d)) return null;
-    const r = div.getBoundingClientRect(), x = d.clientX - r.left, y = d.clientY - r.top;
-    for (let i = g.ecran.length - 1; i >= 0; i--) { const q = g.ecran[i]; if ((q.x - x) ** 2 + (q.y - y) ** 2 <= q.r ** 2) return q; }
-    return null; };
-  carte.addListener("mousemove", ev => { const q = vise(ev), d = ev.domEvent, r = div.getBoundingClientRect();
-    carte.setOptions({draggableCursor: q ? "pointer" : null});
-    if (!q) { if (!surMarqueur) bulle(null); return; }
-    const n = q.es.length, na = q.es.filter(e => e.ap).length, tip = $("maptip"), x = d.clientX - r.left, y = d.clientY - r.top;
-    tip.innerHTML = `<b>${fmt(n)} ${q.es[0].c === "S" ? "en service" : "projets"}</b>` +
-      `${na ? `<br>${na === n ? "tous" : fmt(na)} au centre de leur commune` : ""}<br><span style="color:var(--muted)">Cliquer pour ${carte.getZoom() >= ZOOM_SANS_GROUPE ? "voir la liste" : "zoomer sur ce groupe"}</span>`;
-    tip.hidden = false; tip.style.left = Math.min(x + 12, div.clientWidth - 270) + "px"; tip.style.top = (y + 12) + "px"; });
-  carte.addListener("mouseout", () => bulle(null));
-  carte.addListener("click", ev => { const q = vise(ev); if (!q) { listeCarte(null); return; }
-    bulle(null);
-    const ws = q.es.map(e => monde(e.la, e.lo)), xs = ws.map(v => v[0]), ys = ws.map(v => v[1]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    // projets au même point (ou zoom déjà maximal) : leur liste ; sinon la carte se centre sur eux et zoome pour les
-    // faire tenir (calculé ici plutôt que fitBounds, dont l'animation se mêle au réglage suivant)
-    if (carte.getZoom() >= ZOOM_SANS_GROUPE || (x1 - x0) * 2 ** ZOOM_SANS_GROUPE < 2 && (y1 - y0) * 2 ** ZOOM_SANS_GROUPE < 2) { listeCarte(q.es); return; }
-    listeCarte(null);
-    const tient = Math.log2(Math.min((div.clientWidth - 100) / Math.max(x1 - x0, 1e-9), (div.clientHeight - 100) / Math.max(y1 - y0, 1e-9)));
-    const cible = Math.min(ZOOM_SANS_GROUPE, Math.max(carte.getZoom() + 2, Math.floor(tient)));
-    const yc = (y0 + y1) / 2, lat = Math.atan(Math.sinh(Math.PI * (1 - yc / 128))) * 180 / Math.PI;
-    carte.setCenter({lat, lng: (x0 + x1) / 2 / 256 * 360 - 180}); carte.setZoom(cible); });
+  carte.addListener("idle", () => g.afficher());
+  carte.addListener("click", () => listeCarte(null));
+  // recherche sur la carte : aller à un projet ou à une adresse / commune
+  g.allerA = (la, lo, zoom) => { carte.panTo({lat: la, lng: lo}); carte.setZoom(zoom); };
   return g;
 }
+
+/* Recherche sur la carte : projets de la carte (nom, société, commune…) et adresses ou communes de la Base Adresse
+   Nationale (api-adresse.data.gouv.fr, service public sans clé ; seule adresse extérieure ajoutée à la règle CSP du
+   module). Choisir un projet le montre et ouvre sa fiche ; choisir une adresse y centre la carte. */
+(() => {
+  const champ = $("m-cherche"), liste = $("m-sugg"); let choix = [], actif = -1, minuteur = 0, demande = 0;
+  const fermer = () => { liste.hidden = true; actif = -1; };
+  const montrer = () => {
+    if (!choix.length) { liste.innerHTML = `<li class="h">Aucun résultat</li>`; liste.hidden = false; return; }
+    let h = "", groupe = "";
+    choix.forEach((c, k) => { if (c.g !== groupe) { groupe = c.g; h += `<li class="h">${c.g}</li>`; }
+      h += `<li><button type="button" data-k="${k}"${k === actif ? ' class="act"' : ""}>${c.html}</button></li>`; });
+    liste.innerHTML = h; liste.hidden = false; };
+  const aller = c => { fermer(); champ.blur();
+    if (c.e) { const e = c.e; if (GMAP && !gmPanne) GMAP.allerA(e.la, e.lo, e.ap ? 13 : 16); openProjet(e.p.i); }
+    else if (GMAP && !gmPanne) GMAP.allerA(c.la, c.lo, c.zoom);
+    else toast("La recherche d'adresse a besoin de la carte Google"); };
+  const chercher = async () => {
+    const q = champ.value.trim(), n = ++demande; if (q.length < 2) { choix = []; fermer(); return; }
+    const mots = fold(q).split(/\s+/).filter(Boolean), es = (GMAP && GMAP.es.length ? GMAP.es : pointsCarte().pts);
+    const projets = es.filter(e => { const x = e.p._txt || fold([e.p.n, e.p.owner, e.p.com].join(" ")); return mots.every(w => x.includes(w)); }).slice(0, 8).map(e => ({g: "Projets de la carte", e,
+      html: `${esc(e.p.n || "Projet sans nom")}<br><small>${esc(TP[e.p.t] || "")}${e.p.kw ? " · " + mw(e.p.kw) : ""}${e.p.com ? " · " + esc(e.p.com) : ""}${e.ap ? " · position approximative" : ""}</small>`}));
+    choix = projets; montrer();
+    let lieux = [];
+    try {
+      const j = window.__adresses ? await window.__adresses(q) : {features: []};   // appel fait par prospection.js
+      lieux = (j.features || []).map(x => ({g: "Adresses et communes", la: x.geometry.coordinates[1], lo: x.geometry.coordinates[0],
+        zoom: {municipality: 13, locality: 15, street: 16}[x.properties.type] || 17,
+        html: `${esc(x.properties.label)}<br><small>${esc(x.properties.context || "")}</small>`}));
+    } catch (e) { /* service d'adresses indisponible : seulement les projets */ }
+    if (n !== demande) return;
+    choix = projets.concat(lieux); montrer();
+  };
+  champ.addEventListener("input", () => { clearTimeout(minuteur); minuteur = setTimeout(chercher, 250); });
+  champ.addEventListener("keydown", ev => {
+    if (liste.hidden || !choix.length) { if (ev.key === "Enter") chercher(); return; }
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); actif = (actif + (ev.key === "ArrowDown" ? 1 : -1) + choix.length) % choix.length; montrer(); }
+    else if (ev.key === "Enter") { ev.preventDefault(); aller(choix[Math.max(actif, 0)]); }
+    else if (ev.key === "Escape") fermer(); });
+  liste.addEventListener("mousedown", ev => { const b = ev.target.closest("button"); if (b) { ev.preventDefault(); aller(choix[+b.dataset.k]); } });
+  champ.addEventListener("blur", () => setTimeout(fermer, 150));
+})();
 
 /* Carte simple (sans clé Google) : contours des départements dessinés par d3 */
 async function carteD3(pts){
