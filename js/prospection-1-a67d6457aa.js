@@ -1593,9 +1593,11 @@ document.addEventListener("keydown", e => { if (e.target.closest && e.target.clo
   if (e.key === "Enter" && e.target.classList && e.target.classList.contains("row")) openLead(e.target.dataset.k); });
 
 /* ---------------- carte ---------------- */
-// Seuls les projets à position précise sont placés (centre du parc vu par satellite, toiture OpenStreetMap, emprise ou
-// lieu-dit de l'avis MRAe), jamais le centre d'une commune. Après une Recherche Corpo : les projets des sociétés trouvées.
-// Fond : Google Maps sur le site (clé dans la config de la page, window.__gmaps), sinon les départements dessinés par d3.
+// Seuls les projets à position précise sont placés (centre du parc vu par satellite, installation OpenStreetMap rattachée,
+// emprise ou lieu-dit de l'avis MRAe), jamais le centre d'une commune ni une toiture OpenStreetMap « à vérifier » (o?).
+// Après une Recherche Corpo : les projets des sociétés trouvées.
+// Fond : Google Maps sur le site (clé dans la config de la page, window.__gmaps), avec des épingles rouges comme celles de
+// Google ; sinon les départements dessinés par d3, avec des points colorés par priorité.
 let MAP = null, GMAP = null, gmPret = null, gmPanne = false, gmVus = "";
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const MAX_CARTE = 60000;   // toute une recherche tient sur la carte
@@ -1603,13 +1605,15 @@ function pointsCarte(){
   const corpo = lastMode !== "projets", quoi = $("m-quoi").value, vus = new Set(), pts = [];
   const base = corpo ? current.flatMap(l => PK.get(l.k) || []) : pcur;
   for (const p of base) {
-    if (!p.pt || vus.has(p.i)) continue;
+    if (!p.pt || p.pt[2] === "o?" || vus.has(p.i)) continue;
     vus.add(p.i);
     if ((!quoi || p.t === quoi) && pts.length < MAX_CARTE) pts.push(p);
   }
   return {pts, precis: vus.size, total: corpo ? current.length : pcur.length, corpo, quoi};
 }
 const palette = () => ({P1: css("--p1"), P2: css("--p2"), autre: css("--p3")});   // lue une fois par dessin
+// épingle rouge de Google Maps (18 × 27, pointe en 0,0, tête centrée en 0,-18) : légende (SVG) et calque (canvas)
+const EPINGLE = "M0 0C-2-6-9-10-9-18a9 9 0 1 1 18 0c0 8-7 12-9 18z";
 const couleurPt = (p, pal) => p.t === "O" ? "#2A5B86" : pal[p.pr] || pal.autre;
 const rayonPt = p => p.t === "O" ? 2.2 : Math.min(7, 2 + Math.sqrt(p.kw || 0) / 30);
 // toitures OpenStreetMap dessinées en dernier (par-dessus), en petits points : sinon cachées sous les autres
@@ -1625,8 +1629,10 @@ function pointProche(liste, x, y){ let best = null, bd = 120;
   for (const q of liste) { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; best = q; } } return best && best.p; }
 async function renderMap(){
   const r = pointsCarte();
-  $("legend").innerHTML = `<span><i style="background:${css("--p1")}"></i>P1</span><span><i style="background:${css("--p2")}"></i>P2</span>` +
-    `<span><i style="background:${css("--p3")}"></i>P3 et autres</span><span><i style="background:#2A5B86"></i>Toiture vue sur OpenStreetMap</span><span>Taille : puissance</span>`;
+  $("legend").innerHTML = window.__gmaps && !gmPanne
+    ? `<span><svg width="11" height="16" viewBox="-9 -27 18 27" aria-hidden="true" style="vertical-align:-3px"><path d="${EPINGLE}" fill="#EA4335" stroke="#B31412"/><circle cy="-18" r="3.2" fill="#B31412"/></svg> Projet à position précise (clic : fiche)</span>`
+    : `<span><i style="background:${css("--p1")}"></i>P1</span><span><i style="background:${css("--p2")}"></i>P2</span>` +
+      `<span><i style="background:${css("--p3")}"></i>P3 et autres</span><span><i style="background:#2A5B86"></i>Toiture vue sur OpenStreetMap</span><span>Taille : puissance</span>`;
   $("m-info").textContent = `${fmt(r.pts.length)} projet${r.pts.length > 1 ? "s" : ""} placé${r.pts.length > 1 ? "s" : ""}` +
     (r.corpo ? ` : les projets à position précise des ${fmt(r.total)} sociétés de la dernière recherche dans Sociétés`
              : ` sur ${fmt(r.total)} trouvés par la dernière recherche dans Projets (${fmt(r.precis)} ont une position précise)`) +
@@ -1663,8 +1669,8 @@ async function carteGoogle(pts){
   await chargerGoogle();
   if (!GMAP) GMAP = await initGoogle();
   $("map").hidden = true; GMAP.div.hidden = false;
-  const pal = palette();
-  GMAP.pts = ordrePts(pts).map(p => ({p, w: monde(p.pt[0], p.pt[1]), c: couleurPt(p, pal), r: rayonPt(p)}));
+  // du nord au sud : l'épingle la plus au sud est dessinée en dernier, sa tête passe devant la pointe des autres
+  GMAP.pts = [...pts].sort((a, b) => b.pt[0] - a.pt[0]).map(p => ({p, w: monde(p.pt[0], p.pt[1])}));
   // nouvelle recherche : la carte se cadre sur ses projets
   const vus = pts.length + ":" + (pts[0] && pts[0].i) + ":" + (pts.length && pts[pts.length - 1].i);
   if (vus !== gmVus && pts.length) {
@@ -1685,7 +1691,7 @@ async function initGoogle(){
   const carte = new Map(div, {center: {lat: 46.6, lng: 2.4}, zoom: 6, mapTypeId: ["roadmap", "satellite", "hybrid", "terrain"].includes(fond) ? fond : "roadmap",
     clickableIcons: false, gestureHandling: "greedy", streetViewControl: true, fullscreenControl: true, mapTypeControl: true});
   carte.addListener("maptypeid_changed", () => store.set("carte-fond", carte.getMapTypeId()));
-  const g = {carte, div, pts: [], ecran: []};
+  const g = {carte, div, pts: [], ecran: []}, PIN = new Path2D(EPINGLE);
   class Calque extends OverlayView {
     onAdd(){ this.cv = document.createElement("canvas"); Object.assign(this.cv.style, {position: "absolute", pointerEvents: "none"}); this.getPanes().overlayLayer.appendChild(this.cv); }
     onRemove(){ this.cv.remove(); }
@@ -1700,13 +1706,17 @@ async function initGoogle(){
     Object.assign(cal.cv.style, {left: (pc.x - w / 2) + "px", top: (pc.y - h / 2) + "px", width: w + "px", height: h + "px"});
     if (cal.cv.width !== w * dpr || cal.cv.height !== h * dpr) { cal.cv.width = w * dpr; cal.cv.height = h * dpr; }
     const c = cal.cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-    const f = Math.min(2.2, 1 + Math.max(0, zoom - 6) * .25), ecran = [];   // les points grossissent un peu en zoomant
+    // épingles rouges, plus petites vue de loin (France entière) et à la taille de Google à partir du zoom 10
+    const s = Math.min(1, .55 + Math.max(0, zoom - 5) * .09), haut = 27 * s, ecran = [];
+    c.fillStyle = "#EA4335"; c.strokeStyle = "#B31412"; c.lineWidth = 1 / s;
     for (const q of g.pts) {
       const x = (q.w[0] - m0[0]) * z, y = (q.w[1] - m0[1]) * z;
-      if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
-      c.beginPath(); c.arc(x, y, q.r * f, 0, 2 * Math.PI); c.fillStyle = q.c; c.fill();
-      c.lineWidth = q.p.t === "O" ? .6 : 1.2; c.strokeStyle = "#FFFFFF"; c.stroke();
-      ecran.push({x, y, p: q.p});
+      if (x < -12 || y < -2 || x > w + 12 || y - haut > h + 2) continue;
+      c.save(); c.translate(x, y); c.scale(s, s);
+      c.fill(PIN); c.stroke(PIN);
+      c.beginPath(); c.arc(0, -18, 3.2, 0, 2 * Math.PI); c.fillStyle = "#B31412"; c.fill(); c.fillStyle = "#EA4335";
+      c.restore();
+      ecran.push({x, y: y - 18 * s, p: q.p});   // on vise la tête de l'épingle
     }
     g.ecran = ecran;
   };
