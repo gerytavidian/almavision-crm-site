@@ -41,3 +41,50 @@ body{margin:0;background:var(--va-fond);color:#1c2321;font-family:"DM Sans",syst
 .va-tab-source { width: 100%; box-sizing: border-box; margin: 2px 0 4px; }
 .va-tab-hyp { width: 100%; box-sizing: border-box; margin: 0 0 4px; }
 .va-hyp-test { color: #8a3b00; font-weight: 600; margin: 2px 0 4px; }
+
+/* fiches valo : dossiers, historique en cartes, prix en grand, fiche */
+.vn-dossiers{list-style:none;padding:0;margin:6px 0;max-height:360px;overflow-y:auto;border-top:1px solid var(--va-ligne)}
+.vn-dossier{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--va-ligne)}
+.vn-nom{font-weight:600;flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.vh-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin:6px 0}
+.vh-carte{display:flex;flex-direction:column;gap:4px;text-align:left;background:#fff;border:1px solid var(--va-ligne);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}
+.vh-carte:hover,.vh-carte:focus-visible{border-color:var(--va-vert);outline:none;box-shadow:0 0 0 2px #00352f22}
+.vh-carte.echec_lecture{border-color:#e3a5a5}
+.vh-titre{font-weight:700;color:var(--va-vert);overflow-wrap:anywhere}
+.vh-meta{font-size:12px;color:var(--va-gris)}
+.vf-prix-bloc{display:flex;flex-direction:column;gap:2px;margin:4px 0}
+.vf-prix-ligne{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:baseline}
+.vf-prix-lib{font-size:12.5px;color:var(--va-gris)}
+.vf-prix-val{font-weight:700;color:var(--va-vert)}
+.vf-prix-bloc.grand .vf-prix-val{font-size:20px}
+.vf-prix-val.attente{font-size:13px!important;font-weight:600;color:var(--va-orange)}
+#vf .vf-prix-bloc{background:var(--va-bleu);border-radius:10px;padding:10px 14px;max-width:640px}
+#vf h3{font-size:14.5px;color:var(--va-vert);margin:14px 0 4px}
+.vf-resume{white-space:pre-wrap;max-width:90ch}
+.vf-chemin{font-weight:600;overflow-wrap:anywhere}
+.vf-extrait{display:block;font-style:italic;margin:2px 0;overflow-wrap:anywhere}
+.vf-actions{white-space:nowrap}
+.vf-actions .btn,.vf-actions input,.vf-actions select{margin:1px 2px}
+.vf-actions input{width:110px}
+.vf-en-cours{font-weight:600;color:var(--va-orange)}
+.vf-points{padding-left:18px;margin:4px 0}
+.va-statut.saisie{background:#e3f3ea}
+.va-ancien>summary{cursor:pointer;font-weight:600;color:var(--va-vert);font-size:15px}
+.va-ancien[open]>summary{margin-bottom:8px}
+@media (max-width:700px){.vf-actions{white-space:normal}.vh-cartes{grid-template-columns:1fr}}
+.vh-carte .vf-prix-ligne{flex-direction:column;gap:0}
+
+/* modèles maîtres : cartes par type, badges d'état de la correspondance, écran de revue */
+.vm-types{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;margin:6px 0}
+.vm-type{display:flex;flex-direction:column;gap:4px;border:1px solid var(--va-ligne);border-radius:12px;padding:10px 12px;min-width:0}
+.vm-entete{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.vm-badge{display:inline-block;font-size:12px;border-radius:999px;padding:2px 8px;background:#eef1f0;border:1px solid var(--va-ligne)}
+.vm-badge.valide{background:#e3f3ea;border-color:#9cc9b0}
+.vm-badge.proposee{background:#fff6e0;border-color:#e2c27a}
+.vm-badge.a_revalider,.vm-badge.absente,.vm-badge.inconnu{background:#fdecec;border-color:#e3a5a5}
+.vm-avertissement{background:#fde8e4;border:1px solid #c0392b;color:#7b1d12;padding:6px 10px;border-radius:8px;font-weight:600;font-size:13px;max-width:90ch}
+.vm-type select{max-width:100%}
+.vr-tableau{margin:6px 0}
+.vf-modele{margin:6px 0}
+#vr .va-table td{overflow-wrap:anywhere}
+#vr .vf-chemin,#vr .va-table td:nth-child(4){white-space:nowrap;overflow-wrap:normal}

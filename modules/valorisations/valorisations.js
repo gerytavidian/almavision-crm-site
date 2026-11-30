@@ -72,7 +72,11 @@
   // ------------------------------------------------------------------ état général
   async function chargerEtat() {
     const r = await api("GET", "/etat");
-    if (!r.ok) { message("va-msg", erreurDe(r), true); return; }
+    if (!r.ok) {
+      message("va-msg", erreurDe(r), true);
+      message("vn-msg", erreurDe(r), true);
+      return;
+    }
     etatGeneral = r.donnees;
     $("va-demo").hidden = !etatGeneral.demo;
     $("va-essai").hidden = !etatGeneral.essai;
@@ -102,6 +106,7 @@
     choix.appendChild(el("option", null, "Choisir un projet")).value = "";
     for (const p of etatGeneral.projets) { const o = el("option", null, p.nom); o.value = p.id; choix.appendChild(o); }
     choix.value = projet ? projet.id : avant;
+    initValos();
   }
 
   // ------------------------------------------------------------------ projet
@@ -351,7 +356,644 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
-  // ------------------------------------------------------------------ événements
+  // ================================================================== fiches valo (dossier Drive -> fiche valo)
+  // Tout texte venu du serveur (noms de dossiers, extraits de documents, résumés) passe par textContent (el()).
+  const DIM_TEXTE = new Set(["texte", "date"]);
+  const STATUTS_VALO = {lecture: "Lecture du dossier par Claude…", echec_lecture: "Lecture en échec",
+                        a_valider: "À valider", validee: "Validée"};
+  const STATUTS_LIGNE = {propose: "proposé", valide: "validé", corrige: "corrigé", rejete: "rejeté", saisie: "saisi"};
+  let champsFiche = [], valoOuverte = null, minuteur = null, valosActives = false;
+
+  const dateFr = iso => { const d = new Date(iso); return isNaN(d) ? String(iso || "") :
+    d.toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"}); };
+  const pourcent = f => (typeof f === "number" ? (f * 100).toLocaleString("fr-FR", {maximumFractionDigits: 2}) : "?") + " %";
+  const montant = v => typeof v === "number" ? v.toLocaleString("fr-FR", {maximumFractionDigits: 0}) + " €" : "—";
+  const valeurTexte = (v, u) => `${typeof v === "number" ? v.toLocaleString("fr-FR", {maximumFractionDigits: 6}) : v}` +
+    (u && u !== "texte" && u !== "date" ? ` ${u}` : "");
+
+  function blocPrix(prix, tri, grand) {
+    const z = el("div", "vf-prix-bloc" + (grand ? " grand" : ""));
+    const attente = !prix || prix.etat === "en_attente_modele";
+    const ligne = (libelle, valeur) => {
+      const d = z.appendChild(el("div", "vf-prix-ligne"));
+      d.appendChild(el("span", "vf-prix-lib", libelle));
+      d.appendChild(el("span", "vf-prix-val" + (attente ? " attente" : ""), attente ? "en attente du modèle maître" : valeur));
+    };
+    ligne("Prix des titres", montant(prix && prix.titres));
+    ligne(`Prix max acheteur (TRI ${pourcent(tri)})`, montant(prix && prix.max_acheteur));
+    ligne("Fourchette Bas / Central / Haut", attente ? "" :
+      `${montant(prix.bas)} / ${montant(prix.central)} / ${montant(prix.haut)}`);
+    return z;
+  }
+
+  async function chargerDossiers() {
+    const q = $("vn-recherche").value.trim();
+    message("vn-msg", "Lecture de la liste des dossiers…");
+    const r = await api("GET", "/drive/projets" + (q ? `?q=${encodeURIComponent(q)}` : ""));
+    const ul = $("vn-dossiers");
+    ul.textContent = "";
+    if (!r.ok) return message("vn-msg", `Liste des dossiers indisponible : ${erreurDe(r)}`, true);
+    const n = r.donnees.projets.length;
+    message("vn-msg", `${n} dossier(s) dans « ${r.donnees.dossier_projets.nom} »${q ? ` pour « ${q} »` : ""}.`);
+    for (const d of r.donnees.projets) {
+      const li = ul.appendChild(el("li", "vn-dossier"));
+      li.appendChild(el("span", "vn-nom", d.nom));
+      if (d.modifie_le) li.appendChild(el("span", "va-aide", ` modifié le ${dateFr(d.modifie_le)}`));
+      li.appendChild(bouton("Valoriser", e => valoriser(d.id, e.currentTarget)));
+    }
+  }
+
+  // une seule demande à la fois depuis cette page (double clic, deux boutons) ; le serveur, lui, n'accepte qu'une
+  // lecture de dossier à la fois et répond 409 pendant une lecture
+  let valorisationEnvoyee = false;
+  async function valoriser(dossierId, b) {
+    if (valorisationEnvoyee) return;
+    valorisationEnvoyee = true;
+    if (b) b.disabled = true;
+    let r;
+    try { r = await api("POST", "/valos", {dossier_id: dossierId}); }
+    finally { valorisationEnvoyee = false; if (b) b.disabled = false; }
+    if (r.statut === 409) {
+      const texte = `Valorisation non lancée : ${erreurDe(r)}.`;
+      message("vn-msg", texte, true);
+      if (valoOuverte) message("vf-msg", texte, true);
+      return;
+    }
+    if (!r.ok) return message("vn-msg", `Valorisation non lancée : ${erreurDe(r)}`, true);
+    message("vn-msg", `Valorisation V${r.donnees.numero} de « ${r.donnees.dossier.nom} » créée : lecture du dossier lancée.`);
+    await chargerHistorique();
+    ouvrirValo(r.donnees);
+  }
+
+  async function chargerHistorique() {
+    const filtre = $("vh-filtre").value;
+    const r = await api("GET", "/valos" + (filtre ? `?dossier=${encodeURIComponent(filtre)}` : ""));
+    const zone = $("vh-cartes");
+    zone.textContent = "";
+    if (!r.ok) return message("vh-msg", `Historique indisponible : ${erreurDe(r)}`, true);
+    champsFiche = r.donnees.champs || champsFiche;
+    const valos = r.donnees.valos;
+    message("vh-msg", (valos.length ? "" : "Aucune valorisation pour le moment.") +
+      ((r.donnees.ecartes || []).length ? ` ${r.donnees.ecartes.length} valo(s) illisible(s) écartée(s) (à examiner).` : ""),
+      (r.donnees.ecartes || []).length > 0);
+    if (!filtre) {                                   // options du filtre : dossiers présents dans l'historique
+      const sel = $("vh-filtre"), vus = new Map();
+      for (const v of valos) vus.set(v.dossier.id, v.dossier.nom);
+      sel.textContent = "";
+      sel.appendChild(el("option", null, "Tous les dossiers")).value = "";
+      for (const [id, nom] of [...vus].sort((a, b) => a[1].localeCompare(b[1], "fr"))) {
+        const o = el("option", null, nom); o.value = id; sel.appendChild(o);
+      }
+    }
+    for (const v of valos) {
+      const c = zone.appendChild(el("button", "vh-carte " + v.statut));
+      c.type = "button";
+      c.dataset.valo = v.id;
+      c.appendChild(el("span", "vh-titre", `${v.dossier.nom} — V${v.numero}`));
+      c.appendChild(el("span", "vh-meta", `${dateFr(v.cree_le)} · ${v.cree_par} · ${STATUTS_VALO[v.statut] || v.statut}` +
+        (v.nb_a_valider ? ` · ${v.nb_a_valider} donnée(s) à valider` : "")));
+      c.appendChild(blocPrix(v.prix, v.tri_cible, true));
+      c.addEventListener("click", () => ouvrirValo({id: v.id}));
+    }
+  }
+
+  function arreterSuivi() { if (minuteur) { clearTimeout(minuteur); minuteur = null; } }
+
+  async function ouvrirValo(v) {
+    arreterSuivi();
+    valoOuverte = v.id;
+    $("vf").hidden = false;
+    message("vf-msg", "");
+    if (!v.statut) {
+      const r = await api("GET", `/valos/${v.id}`);
+      if (!r.ok) return message("vf-msg", erreurDe(r), true);
+      v = r.donnees;
+    }
+    afficherValo(v);
+    $("vf").scrollIntoView({block: "start"});
+  }
+  function fermerValo() {
+    arreterSuivi();
+    valoOuverte = null;
+    $("vf").hidden = true;
+  }
+  function suivre(vid) {                             // rafraîchissement toutes les 3 s pendant la lecture
+    arreterSuivi();
+    minuteur = setTimeout(async () => {
+      minuteur = null;
+      if (valoOuverte !== vid) return;
+      const r = await api("GET", `/valos/${vid}`);
+      if (valoOuverte !== vid) return;
+      if (!r.ok) { message("vf-msg", erreurDe(r), true); return suivre(vid); }
+      afficherValo(r.donnees);
+      if (r.donnees.statut !== "lecture") chargerHistorique();
+    }, 3000);
+  }
+
+  function celluleSource(x) {
+    const td = el("td", "va-source");
+    const s = x.source || {};
+    if (s.saisie) {
+      td.appendChild(el("div", null, `${s.texte === "correction de la valeur proposée" ? "correction" : "saisie"} par ${s.saisie}`));
+      if (s.texte && s.texte !== "correction de la valeur proposée") td.appendChild(el("div", null, s.texte));
+      if (s.origine && s.origine.document) td.appendChild(el("div", null, `proposition d'origine : ${s.origine.chemin || s.origine.nom || s.origine.document}`));
+    } else if (s.document) {
+      td.appendChild(el("div", "vf-chemin", s.chemin || s.nom || s.document));
+      const ou = [s.page ? `p. ${s.page}` : "", s.cellule ? `cellule ${s.cellule}` : ""].filter(Boolean).join(", ");
+      if (ou) td.appendChild(el("div", null, ou));
+      if (s.extrait) td.appendChild(el("q", "vf-extrait", s.extrait));
+      if (!s.verifiee) td.appendChild(el("div", "va-alerte", "source non vérifiée"));
+    } else {
+      td.appendChild(el("div", "va-alerte", "aucune source : donnée non vérifiée"));
+    }
+    for (const n of x.notes || []) td.appendChild(el("div", "va-alerte", n));
+    if ((x.alternatives || []).length) {
+      td.appendChild(el("div", "va-alerte", "Autres valeurs dans le dossier :"));
+      for (const a of x.alternatives)
+        td.appendChild(el("div", null, `${valeurTexte(a.valeur, a.unite)} (${(a.source && (a.source.chemin || a.source.nom)) || "?"}` +
+          `${a.source && a.source.page ? `, p. ${a.source.page}` : ""}${a.source && a.source.cellule ? `, ${a.source.cellule}` : ""})`));
+    }
+    return td;
+  }
+
+  function selectUnites(choisie) {
+    const u = el("select");
+    for (const x of UNITES.includes(choisie) || !choisie ? UNITES : [...UNITES, choisie]) {
+      const o = el("option", null, x); o.value = x; u.appendChild(o);
+    }
+    if (choisie) u.value = choisie;
+    return u;
+  }
+  function lireValeur(brut, unite) {
+    brut = String(brut).trim();
+    if (!brut) return {erreur: "valeur attendue"};
+    if (DIM_TEXTE.has(unite)) return {valeur: brut};
+    const n = Number(brut.replace(/\s/g, "").replace(",", "."));
+    return Number.isFinite(n) ? {valeur: n} : {erreur: "nombre attendu"};
+  }
+
+  function ligneDonnee(v, x) {
+    const tr = el("tr");
+    tr.dataset.cle = x.cle;
+    tr.appendChild(el("td", null, x.libelle || x.cle));
+    const val = el("td", null, valeurTexte(x.valeur, x.unite));
+    if (x.proposition) val.appendChild(el("div", "va-source", `proposé : ${valeurTexte(x.proposition.valeur, x.proposition.unite)}`));
+    tr.appendChild(val);
+    tr.appendChild(celluleSource(x));
+    tr.appendChild(el("td", null, typeof x.confiance === "number" ? `${Math.round(x.confiance * 100)} %` : "—"));
+    const st = el("td");
+    st.appendChild(el("span", "va-statut " + x.statut, STATUTS_LIGNE[x.statut] || x.statut));
+    if (x.valide_par) st.appendChild(el("div", "va-source", x.valide_par));
+    tr.appendChild(st);
+    const act = el("td", "vf-actions");
+    if (v.statut !== "lecture") {
+      if (x.statut === "propose" || x.statut === "rejete")
+        act.appendChild(bouton("Valider", () => agirValo(v.id, {action: "valider", cle: x.cle})));
+      act.appendChild(bouton("Corriger", () => {
+        act.textContent = "";
+        const i = el("input"); i.value = x.valeur; i.setAttribute("aria-label", `Valeur corrigée de ${x.libelle || x.cle}`);
+        const u = selectUnites(x.unite); u.setAttribute("aria-label", "Unité");
+        act.append(i, u, bouton("OK", () => {
+          const lu = lireValeur(i.value, u.value);
+          if (lu.erreur) return message("vf-msg", `${x.libelle || x.cle} : ${lu.erreur}.`, true);
+          agirValo(v.id, {action: "corriger", cle: x.cle, valeur: lu.valeur, unite: u.value});
+        }), bouton("Annuler", () => afficherValo(v)));
+        i.focus();
+      }));
+      if (x.statut !== "rejete") act.appendChild(bouton("Rejeter", () => agirValo(v.id, {action: "rejeter", cle: x.cle})));
+    }
+    tr.appendChild(act);
+    return tr;
+  }
+
+  function afficherValo(v) {
+    $("vf-titre").textContent = `${v.dossier.nom} — V${v.numero}`;
+    $("vf-meta").textContent = `Créée le ${dateFr(v.cree_le)} par ${v.cree_par} · ${STATUTS_VALO[v.statut] || v.statut}`;
+    const lien = String(v.dossier.lien || "");             // lien construit par le serveur (aucune adresse en dur)
+    let u = null;
+    try { u = new URL(lien); } catch {}
+    $("vf-drive").hidden = !(u && u.protocol === "https:" && u.hostname === "drive.google.com");
+    if (!$("vf-drive").hidden) $("vf-drive").href = lien;
+    const lec = $("vf-lecture"), l = v.lecture || {};
+    lec.textContent = "";
+    lec.className = "vf-lecture " + v.statut;
+    if (v.statut === "lecture") {
+      lec.appendChild(el("p", "vf-en-cours", "Lecture du dossier par Claude… (actualisation automatique toutes les 3 s)"));
+      suivre(v.id);
+    } else if (v.statut === "echec_lecture") {
+      lec.appendChild(el("p", "va-msg erreur", l.erreur || "Lecture du dossier en échec."));
+      lec.appendChild(bouton("Relancer la lecture", e => valoriser(v.dossier.id, e.currentTarget), "btn primary small"));
+      lec.appendChild(el("span", "va-aide", " (crée une nouvelle valorisation du même dossier)"));
+    } else if (l.fin) {
+      lec.appendChild(el("p", "va-aide", `Dossier lu le ${dateFr(l.fin)} : ${(l.documents || []).filter(d => d.lu).length} ` +
+        `document(s) lu(s) sur ${(l.documents || []).length}, ${l.appels || 0} appel(s) à Claude.`));
+    }
+    afficherModeleValo(v);
+    const prix = $("vf-prix");
+    prix.textContent = "";
+    prix.appendChild(blocPrix(v.prix, v.tri_cible, true));
+    if (v.prix && v.prix.raison && v.prix.etat === "en_attente_modele") prix.appendChild(el("p", "va-aide", `Prix non calculés : ${v.prix.raison}.`));
+    if (document.activeElement !== $("vf-tri"))
+      $("vf-tri").value = typeof v.tri_cible === "number" ? String(+(v.tri_cible * 100).toFixed(4)).replace(".", ",") : "";
+    $("vf-tri").disabled = v.statut === "lecture";
+    $("vf-resume").textContent = v.resume || (v.statut === "lecture" ? "" : "Aucun résumé.");
+    const projetTb = $("vf-projet"), hypTb = $("vf-hypotheses");
+    projetTb.textContent = ""; hypTb.textContent = "";
+    for (const x of v.donnees || []) (x.groupe === "projet" ? projetTb : hypTb).appendChild(ligneDonnee(v, x));
+    for (const x of v.autres || []) hypTb.appendChild(ligneDonnee(v, x));
+    for (const [tb, nom] of [[projetTb, "donnée du projet"], [hypTb, "hypothèse"]])
+      if (!tb.children.length) tb.appendChild(el("tr")).appendChild(el("td", "va-aide", `Aucune ${nom} pour le moment.`)).colSpan = 6;
+    const manquants = (l.manquants || []).map(c => (champsFiche.find(x => x.cle === c) || {}).libelle || c);
+    $("vf-manquants").textContent = manquants.length && v.statut !== "lecture" ? `Non trouvées dans le dossier : ${manquants.join(", ")}.` : "";
+    const pts = $("vf-points");
+    pts.textContent = "";
+    for (const p of v.points_attention || []) pts.appendChild(el("li", "va-alerte", p));
+    if (!pts.children.length) pts.appendChild(el("li", "va-aide", "Aucun."));
+    const docs = $("vf-documents");
+    docs.textContent = "";
+    for (const d of l.documents || [])
+      docs.appendChild(el("li", d.lu ? null : "va-alerte", d.lu ? `${d.chemin} — lu (${d.type})` : `${d.chemin} — non lu : ${d.raison}`));
+    if (!docs.children.length) docs.appendChild(el("li", "va-aide", v.statut === "lecture" ? "Lecture en cours." : "Aucun document."));
+    $("vf-f-saisie").hidden = v.statut === "lecture";
+    remplirChampsSaisie();
+  }
+
+  function remplirChampsSaisie() {
+    const sel = $("vf-s-cle"), avant = sel.value;
+    if (sel.options.length !== champsFiche.length + 1) {
+      sel.textContent = "";
+      for (const c of champsFiche) { const o = el("option", null, c.libelle); o.value = c.cle; sel.appendChild(o); }
+      sel.appendChild(el("option", null, "Autre donnée (libellé libre)")).value = "autre";
+      if (avant) sel.value = avant;
+      uniteSaisie();
+    }
+  }
+  function uniteSaisie() {
+    const c = champsFiche.find(x => x.cle === $("vf-s-cle").value);
+    $("vf-s-libelle").hidden = $("vf-s-cle").value !== "autre";
+    const u = selectUnites(c ? c.unite : "texte");
+    $("vf-s-unite").replaceChildren(...u.children);
+    $("vf-s-unite").value = c ? c.unite : "texte";
+  }
+  const cleLibre = libelle => "autre_" + libelle.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 58);
+
+  async function agirValo(vid, corps) {
+    const r = await api("POST", `/valos/${vid}/donnees`, corps);
+    if (!r.ok) return message("vf-msg", erreurDe(r), true);
+    message("vf-msg", "Enregistré.");
+    afficherValo(r.donnees);
+    chargerHistorique();
+  }
+
+  // ------------------------------------------------------------------ modèles maîtres (correspondance des cellules)
+  // Liste lue sur le Drive par le serveur (lecture seule) ; étude en tâche de fond, état rafraîchi toutes les 3 s ;
+  // écran de revue : corriger / retirer / ajouter, puis validation par une personne (confirmation). Textes du serveur
+  // (noms de fichiers, libellés lus dans le classeur, justifications de Claude) : toujours par textContent (el()).
+  const NOMS_TYPES = {portefeuille: "Portefeuille", actif_seul: "Actif seul"};
+  const ETATS_CORRESP = {absente: "aucune correspondance", proposee: "proposée, à valider", valide: "validée",
+                         a_revalider: "à revalider (nouvelle version)", inconnu: "état inconnu"};
+  const ETATS_ETUDE = {aucune: "jamais étudié", en_cours: "étude en cours…", terminee: "étude terminée", echec: "étude en échec"};
+  let modelesListe = null, revueOuverte = null, revueDonnees = null, minuteurModele = null, etudeEnvoyee = false;
+
+  const badge = etat => el("span", "vm-badge " + (etat || "inconnu"), ETATS_CORRESP[etat] || etat || "?");
+  const refCellule = x => x.cellules ? `${x.feuille}!${x.cellules.bas} / ${x.cellules.central} / ${x.cellules.haut}`
+                                     : `${x.feuille}!${x.cellule}`;
+
+  async function chargerModeles() {
+    const r = await api("GET", "/modeles");
+    const zone = $("vm-types");
+    zone.textContent = "";
+    if (!r.ok) return message("vm-msg", `Modèles maîtres indisponibles : ${erreurDe(r)}`, true);
+    modelesListe = r.donnees;
+    $("vm-dossier").textContent = modelesListe.dossier ? `Dossier du Drive : « ${modelesListe.dossier.nom} ».`
+      : `Dossier du Drive non lu${modelesListe.erreur_drive ? ` : ${modelesListe.erreur_drive}` : ""} (état local affiché).`;
+    $("vm-dossier").className = "va-aide" + (modelesListe.dossier ? "" : " va-alerte");
+    let enCours = null;
+    for (const m of modelesListe.modeles) {
+      zone.appendChild(carteModele(m));
+      if (m.etude && m.etude.etat === "en_cours") enCours = m.type;
+    }
+    if (enCours) suivreModele(enCours);
+  }
+
+  function carteModele(m) {
+    const c = el("div", "vm-type");
+    c.dataset.type = m.type;
+    const t = c.appendChild(el("div", "vm-entete"));
+    t.appendChild(el("span", "vh-titre", `Modèle ${NOMS_TYPES[m.type] || m.type}`));
+    t.appendChild(badge(m.etat_correspondance));
+    c.appendChild(el("div", "vh-meta", m.nom ? `${m.nom}${m.modifie_le ? ` — modifié le ${dateFr(m.modifie_le)}` : ""}`
+                                            : "aucun fichier reconnu pour ce type : choisir le fichier ci-dessous"));
+    if (m.sha256_coffre) c.appendChild(el("div", "vh-meta", `Version au coffre : ${m.sha256_coffre.slice(0, 12)}…` +
+      (m.recupere_le ? ` (copiée le ${dateFr(m.recupere_le)})` : "")));
+    if (m.etat_correspondance === "valide")
+      c.appendChild(el("div", "vh-meta", `Validée par ${m.valide_par} le ${dateFr(m.valide_le)}`));
+    if (m.autre_fichier)
+      c.appendChild(el("div", "va-alerte", `Ce n'est pas le fichier étudié (${(m.etudie && m.etudie.nom) || "?"}) : ` +
+        "l'état ci-dessus vaut pour le fichier étudié ; étudier ce fichier."));
+    else if (m.etudie_absent)
+      c.appendChild(el("div", "va-alerte", "Le fichier étudié n'est plus dans le dossier du Drive : choisir le fichier et l'étudier."));
+    else if (m.nouvelle_version_drive)
+      c.appendChild(el("div", "va-alerte", "Le fichier du Drive a changé depuis la dernière étude : l'étudier à nouveau."));
+    const e = m.etude || {};
+    const etat = c.appendChild(el("div", "vh-meta vm-etude", ETATS_ETUDE[e.etat] || e.etat || ""));
+    if (e.etat === "echec" && e.erreur) etat.appendChild(el("div", "va-alerte", e.erreur));
+    const ligne = c.appendChild(el("div", "va-ligne"));
+    let choix = null;
+    const candidats = m.candidats || [];
+    const connu = !!m.drive_id && candidats.some(f => f.id === m.drive_id);
+    if (candidats.length > 1 || (candidats.length && !connu)) {
+      choix = el("select");
+      choix.setAttribute("aria-label", `Fichier du modèle ${NOMS_TYPES[m.type]}`);
+      choix.appendChild(el("option", null, "Choisir le fichier…")).value = "";
+      for (const f of candidats) { const o = el("option", null, f.nom); o.value = f.id; choix.appendChild(o); }
+      choix.value = connu ? m.drive_id : "";               // jamais une valeur absente de la liste (select vide)
+      ligne.appendChild(choix);
+    }
+    const b = bouton(m.etat_correspondance === "absente" ? "Étudier le modèle" : "Étudier à nouveau", ev => {
+      const id = choix ? choix.value : m.drive_id;
+      if (choix && !id) return message("vm-msg", "Choisir le fichier du modèle avant de l'étudier.", true);
+      etudierModele(m, id, ev.currentTarget);
+    }, "btn primary small");
+    const activer = () => { b.disabled = e.etat === "en_cours" || (choix ? !choix.value : !m.drive_id); };
+    if (choix) choix.addEventListener("change", activer);
+    activer();
+    ligne.appendChild(b);
+    if (m.etat_correspondance !== "absente")
+      ligne.appendChild(bouton("Revoir la correspondance", () => ouvrirRevue(m.type)));
+    return c;
+  }
+
+  async function etudierModele(m, driveId, b) {
+    if (etudeEnvoyee) return;
+    if (m.etat_correspondance === "valide" &&
+        !confirm("La correspondance validée sera remplacée par une nouvelle proposition, à valider de nouveau. Continuer ?")) return;
+    etudeEnvoyee = true;
+    b.disabled = true;
+    let r;
+    try { r = await api("POST", "/modeles/etudier", driveId ? {type: m.type, drive_id: driveId} : {type: m.type}); }
+    finally { etudeEnvoyee = false; }
+    if (!r.ok) { b.disabled = false; return message("vm-msg", `Étude non lancée : ${erreurDe(r)}`, true); }
+    message("vm-msg", `Étude du modèle ${NOMS_TYPES[m.type]} lancée (actualisation toutes les 3 s).`);
+    const carte = $("vm-types").querySelector(`[data-type="${m.type}"] .vm-etude`);
+    if (carte) carte.textContent = ETATS_ETUDE.en_cours;
+    suivreModele(m.type);
+  }
+
+  function suivreModele(type) {                       // état de l'étude rafraîchi toutes les 3 s (registre local)
+    if (minuteurModele) clearTimeout(minuteurModele);
+    minuteurModele = setTimeout(async () => {
+      minuteurModele = null;
+      const r = await api("GET", `/modeles/${type}`);
+      if (!r.ok) { message("vm-msg", erreurDe(r), true); return suivreModele(type); }
+      if (r.donnees.etude && r.donnees.etude.etat === "en_cours") return suivreModele(type);
+      const e = r.donnees.etude || {};
+      message("vm-msg", e.etat === "terminee" ? `Étude du modèle ${NOMS_TYPES[type]} terminée : correspondance proposée, à vérifier.`
+        : `Étude du modèle ${NOMS_TYPES[type]} en échec : ${e.erreur || "?"}`, e.etat !== "terminee");
+      await chargerModeles();
+      if (revueOuverte === type) afficherRevue(r.donnees);
+    }, 3000);
+  }
+
+  async function ouvrirRevue(type) {
+    revueOuverte = type;
+    $("vr").hidden = false;
+    message("vr-msg", "");
+    const r = await api("GET", `/modeles/${type}`);
+    if (!r.ok) return message("vr-msg", erreurDe(r), true);
+    afficherRevue(r.donnees);
+    $("vr").scrollIntoView({block: "start"});
+  }
+  function fermerRevue() { revueOuverte = null; revueDonnees = null; $("vr").hidden = true; }
+
+  function optionsDe(select, valeurs, choisie) {
+    select.textContent = "";
+    for (const v of valeurs) { const o = el("option", null, v); o.value = v; select.appendChild(o); }
+    if (choisie !== undefined && choisie !== null) select.value = choisie;
+    return select;
+  }
+
+  function afficherRevue(d) {
+    revueDonnees = d;
+    const c = d.correspondance || {}, mod = d.modele || {};
+    $("vr-titre").textContent = `Correspondance du modèle ${NOMS_TYPES[d.type] || d.type}`;
+    $("vr-meta").textContent = `${mod.nom || "?"} · version ${String(mod.sha256 || "").slice(0, 12)}… · ` +
+      `${ETATS_CORRESP[d.etat_correspondance] || d.etat_correspondance}` +
+      (c.valide_par && d.etat_correspondance === "valide" ? ` par ${c.valide_par} le ${dateFr(c.valide_le)}` : "");
+    $("vr-avertissement").textContent = d.etat_correspondance === "valide"
+      ? "Correspondance validée pour cette version du modèle." :
+      "Correspondance NON validée : aucune valorisation n'utilise ce modèle et les documents restent NON VALIDÉS.";
+    $("vr-avertissement").className = d.etat_correspondance === "valide" ? "va-aide" : "vm-avertissement";
+    const onglets = ((d.inventaire || {}).onglets || []).map(o => o.nom);
+    const unites = d.unites || UNITES.filter(u => u !== "%" && u !== "%/an");
+    const modifiable = d.etat_correspondance === "proposee" || d.etat_correspondance === "valide";
+    const remplir = (tb, liste, groupe, vide) => {
+      tb.textContent = "";
+      for (const x of liste) tb.appendChild(ligneRevue(x, groupe, onglets, unites, modifiable));
+      if (!tb.children.length) tb.appendChild(el("tr")).appendChild(el("td", "va-aide", vide)).colSpan = 7;
+    };
+    remplir($("vr-champs"), c.champs || [], "champs", "Aucun champ retenu.");
+    remplir($("vr-resultats"), c.resultats || [], "resultats", "Aucun résultat retenu (prix_titres et tri exigés).");
+    $("vr-prixmax").textContent = c.methode_prix_max ? `Prix max acheteur : ${c.methode_prix_max}.` : "";
+    optionsDe($("vr-a-feuille"), onglets);
+    optionsDe($("vr-a-unite"), unites, "k€");
+    $("vr-f-ajout").hidden = !modifiable;
+    const sc = c.scenarios || {mode: "copies"};
+    $("vr-scenarios").textContent = sc.mode === "natif" && sc.selecteur
+      ? `Sélecteur natif ${sc.selecteur.feuille}!${sc.selecteur.cellule} : Bas = « ${sc.selecteur.valeurs.bas} », ` +
+        `Central = « ${sc.selecteur.valeurs.central} », Haut = « ${sc.selecteur.valeurs.haut} »` +
+        (typeof sc.confiance === "number" ? ` (confiance ${Math.round(sc.confiance * 100)} %)` : "") + "."
+      : "Pas de sélecteur de scénario retenu : un classeur par scénario (Bas, Central, Haut).";
+    const tz = $("vr-tableaux");
+    tz.textContent = "";
+    for (const t of c.tableaux || []) {
+      const bloc = tz.appendChild(el("div", "vr-tableau"));
+      const tete = bloc.appendChild(el("div", "va-ligne"));
+      tete.appendChild(el("strong", null, `${t.libelle} — ${t.feuille}, lignes ${t.premiere_ligne} à ${t.premiere_ligne + t.lignes_max - 1}`));
+      if (modifiable) tete.appendChild(bouton("Retirer le tableau", () => retirer({groupe: "tableaux", cle: t.cle}, t.libelle)));
+      const ul = bloc.appendChild(el("ul", "vf-points"));
+      for (const k of t.colonnes || []) {
+        const li = ul.appendChild(el("li", null, `${k.colonne} : ${k.entete || k.cle} (${k.cle}, ${k.unite})` +
+          (k.champ_fiche ? ` → ${k.champ_fiche}` : "") + (k.note ? ` — ${k.note}` : "")));
+        if (modifiable) li.appendChild(bouton("Retirer", () => retirer({groupe: "tableaux", cle: t.cle, colonne: k.cle}, `${t.cle}.${k.cle}`)));
+      }
+    }
+    if (!tz.children.length) tz.appendChild(el("p", "va-aide", "Aucun tableau de sites retenu."));
+    const liste = (id, items, vide, cls) => {
+      const ul = $(id);
+      ul.textContent = "";
+      for (const x of items) ul.appendChild(el("li", cls, x));
+      if (!ul.children.length) ul.appendChild(el("li", "va-aide", vide));
+    };
+    liste("vr-points", c.points_attention || [], "Aucun.", "va-alerte");
+    liste("vr-ecartes", (c.ecartes || []).map(e => `${e.element} ${e.cle || ""} ${e.feuille ? `${e.feuille}!${e.cellule || ""}` : ""} : ${e.raison}`),
+          "Aucun.", null);
+    const inv = d.inventaire || {};
+    $("vr-inventaire").textContent = (inv.onglets || []).map(o => `${o.nom}${o.etat && o.etat !== "visible" ? ` (${o.etat})` : ""} : ` +
+      `${o.saisies} saisie(s), ${o.resultats} résultat(s), ${o.formules} formule(s)`).join(" ; ") +
+      (inv.tronque ? ` — inventaire tronqué : ${(inv.notes || []).join(" ; ")}` : "");
+    $("vr-valider").hidden = d.etat_correspondance !== "proposee";
+    liste("vr-historique", (d.historique || []).slice().reverse().slice(0, 30)
+      .map(h => `${dateFr(h.le)} · ${h.par} · ${h.action}${h.cle ? ` ${h.cle}` : ""}`), "Aucun.", null);
+  }
+
+  function ligneRevue(x, groupe, onglets, unites, modifiable) {
+    const tr = el("tr");
+    tr.dataset.cle = x.cle;
+    tr.appendChild(el("td", null, groupe === "champs" ? (x.champ_fiche ? `${x.libelle} (${x.champ_fiche})` : x.libelle) : x.libelle || x.cle));
+    tr.appendChild(el("td", "vf-chemin", refCellule(x)));
+    const lu = x.lu || {};
+    tr.appendChild(el("td", null, [lu.libelle, lu.entete].filter(Boolean).join(" · ") || "—"));
+    tr.appendChild(el("td", null, x.unite));
+    tr.appendChild(el("td", null, typeof x.confiance === "number" ? `${Math.round(x.confiance * 100)} %` : x.corrige_par ? "corrigé" : "—"));
+    const j = el("td", "va-source", x.justification || "");
+    if (x.corrige_par) j.appendChild(el("div", null, `corrigé par ${x.corrige_par}`));
+    for (const n of x.notes || []) j.appendChild(el("div", "va-alerte", n));
+    tr.appendChild(j);
+    const act = tr.appendChild(el("td", "vf-actions"));
+    if (!modifiable) return tr;
+    act.appendChild(bouton("Corriger", () => {
+      act.textContent = "";
+      const f = optionsDe(el("select"), onglets, x.feuille);
+      f.setAttribute("aria-label", "Onglet");
+      const cellules = x.cellules ? ["bas", "central", "haut"].map(s => { const i = el("input"); i.value = x.cellules[s];
+        i.size = 6; i.setAttribute("aria-label", `Cellule ${s}`); return i; }) : [(() => { const i = el("input"); i.value = x.cellule;
+        i.size = 6; i.setAttribute("aria-label", "Cellule"); return i; })()];
+      const u = optionsDe(el("select"), unites.includes(x.unite) ? unites : [...unites, x.unite], x.unite);
+      u.setAttribute("aria-label", "Unité");
+      act.append(f, ...cellules, u, bouton("OK", () => {
+        const element = {groupe, cle: x.cle, feuille: f.value, unite: u.value};
+        if (x.cellules) element.cellules = {bas: cellules[0].value.trim().toUpperCase(), central: cellules[1].value.trim().toUpperCase(),
+                                           haut: cellules[2].value.trim().toUpperCase()};
+        else element.cellule = cellules[0].value.trim().toUpperCase();
+        modifier(element, `${x.cle} corrigé.`);
+      }), bouton("Annuler", () => afficherRevue(revueDonnees)));
+      cellules[0].focus();
+    }));
+    act.appendChild(bouton("Retirer", () => retirer({groupe, cle: x.cle}, x.libelle || x.cle)));
+    return tr;
+  }
+
+  // chaque correction et la validation citent la révision LUE (revueDonnees.revision) : si la correspondance a changé
+  // depuis (correction d'un autre membre, nouvelle étude), le serveur refuse (409) et la version actuelle est rechargée
+  async function revoirApresRefus(type, texte) {
+    const r = await api("GET", `/modeles/${type}`);
+    if (r.ok && revueOuverte === type) afficherRevue(r.donnees);
+    message("vr-msg", `${texte} Correspondance rechargée : la revoir avant d'agir.`, true);
+  }
+  async function modifier(element, texte) {
+    if (!revueDonnees) return;
+    const type = revueOuverte;
+    const r = await api("POST", `/modeles/${type}/correspondance`,
+                        {action: "modifier", element, revision: revueDonnees.revision});
+    if (!r.ok && r.statut === 409) return revoirApresRefus(type, `Modification refusée : ${erreurDe(r)}`);
+    if (!r.ok) return message("vr-msg", `Modification refusée : ${erreurDe(r)}`, true);
+    message("vr-msg", `${texte} Correspondance à valider.`);
+    afficherRevue(r.donnees);
+    chargerModeles();
+  }
+  function retirer(element, nom) {
+    if (!confirm(`Retirer « ${nom} » de la correspondance ?`)) return;
+    element.retirer = true;
+    modifier(element, `« ${nom} » retiré.`);
+  }
+
+  // modèle maître de la fiche valo : proposé d'après le nombre de sites, modifiable par un membre (journal)
+  function afficherModeleValo(v) {
+    const m = v.modele_maitre;
+    $("vf-modele").hidden = !m;
+    if (!m) return;
+    if (document.activeElement !== $("vf-m-type")) $("vf-m-type").value = m.type;
+    $("vf-m-type").disabled = $("vf-m-enregistrer").disabled = v.statut === "lecture";
+    $("vf-m-etat").className = "vm-badge " + (m.etat_correspondance || "inconnu");
+    $("vf-m-etat").textContent = ETATS_CORRESP[m.etat_correspondance] || m.etat_correspondance || "?";
+    $("vf-m-info").textContent = (m.origine === "membre"
+      ? `Retenu par ${m.choisi_par} le ${dateFr(m.choisi_le)} (proposition : ${NOMS_TYPES[m.propose]}, ${m.raison}).`
+      : `Proposé : ${m.raison}.`) + (m.nom ? ` Fichier : ${m.nom}.` : "") +
+      (m.etat_correspondance === "valide" ? "" : " Correspondance non validée : documents NON VALIDÉS.") +
+      " Excel et prix : étape suivante.";
+    $("vf-m-info").className = "va-aide" + (m.etat_correspondance === "valide" ? "" : " va-alerte");
+  }
+  $("vf-m-enregistrer").addEventListener("click", async () => {
+    if (!valoOuverte) return;
+    const r = await api("POST", `/valos/${valoOuverte}/modele`, {type: $("vf-m-type").value});
+    if (!r.ok) return message("vf-msg", `Modèle maître : ${erreurDe(r)}`, true);
+    message("vf-msg", `Modèle maître retenu : ${NOMS_TYPES[r.donnees.modele_maitre.type]}.`);
+    afficherValo(r.donnees);
+  });
+  $("vr-fermer").addEventListener("click", fermerRevue);
+  $("vr-valider").addEventListener("click", async () => {
+    if (!revueOuverte || !revueDonnees) return;
+    const type = revueOuverte, revision = revueDonnees.revision;
+    if (!confirm("Valider cette correspondance ? Vous confirmez avoir vérifié chaque cellule ; votre nom est enregistré " +
+                 "et la validation ne vaut que pour cette version du modèle.")) return;
+    $("vr-valider").disabled = true;
+    const r = await api("POST", `/modeles/${type}/correspondance`, {action: "valider", revision});
+    $("vr-valider").disabled = false;
+    if (!r.ok && r.statut === 409) return revoirApresRefus(type, `Validation refusée : ${erreurDe(r)}`);
+    if (!r.ok) return message("vr-msg", `Validation refusée : ${erreurDe(r)}`, true);
+    message("vr-msg", "Correspondance validée.");
+    afficherRevue(r.donnees);
+    chargerModeles();
+  });
+  $("vr-f-ajout").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const cle = $("vr-a-cle").value.trim(), cellule = $("vr-a-cellule").value.trim().toUpperCase();
+    if (!cle || !cellule) return message("vr-msg", "Clé et cellule attendues.", true);
+    modifier({groupe: $("vr-a-groupe").value, cle, feuille: $("vr-a-feuille").value, cellule,
+              unite: $("vr-a-unite").value}, `${cle} enregistré.`);
+  });
+
+  async function initValos() {
+    const dispo = !!(etatGeneral && etatGeneral.valos && etatGeneral.valos.disponible);
+    for (const id of ["vm", "vn", "vh"]) $(id).hidden = !dispo;
+    if (!dispo) {
+      fermerValo();
+      fermerRevue();
+      $("va-ancien").open = true;                    // démonstration fictive : seul l'ancien parcours est disponible
+      return;
+    }
+    await chargerHistorique();
+    if (!valosActives) { valosActives = true; chargerModeles(); chargerDossiers(); }
+  }
+
+  $("vn-f-recherche").addEventListener("submit", ev => { ev.preventDefault(); chargerDossiers(); });
+  $("vh-filtre").addEventListener("change", chargerHistorique);
+  $("vf-fermer").addEventListener("click", fermerValo);
+  $("vf-s-cle").addEventListener("change", uniteSaisie);
+  $("vf-f-tri").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    if (!valoOuverte) return;
+    const lu = lireValeur($("vf-tri").value.replace("%", ""), "%");
+    if (lu.erreur) return message("vf-msg", `TRI cible : ${lu.erreur}.`, true);
+    const r = await api("POST", `/valos/${valoOuverte}/tri`, {tri_cible: lu.valeur, unite: "%"});
+    if (!r.ok) return message("vf-msg", `TRI cible : ${erreurDe(r)}`, true);
+    message("vf-msg", `TRI cible enregistré : ${pourcent(r.donnees.tri_cible)}.`);
+    afficherValo(r.donnees);
+    chargerHistorique();
+  });
+  $("vf-f-saisie").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    if (!valoOuverte) return;
+    let cle = $("vf-s-cle").value, libelle = null;
+    if (cle === "autre") {
+      libelle = $("vf-s-libelle").value.trim();
+      cle = cleLibre(libelle);
+      if (!libelle || cle === "autre_") return message("vf-msg", "Libellé de la donnée attendu.", true);
+    }
+    const unite = $("vf-s-unite").value, lu = lireValeur($("vf-s-valeur").value, unite);
+    if (lu.erreur) return message("vf-msg", `Saisie : ${lu.erreur}.`, true);
+    const r = await api("POST", `/valos/${valoOuverte}/donnees`, {action: "saisir", cle, valeur: lu.valeur, unite, libelle,
+                                                                   source: $("vf-s-source").value.trim()});
+    if (!r.ok) return message("vf-msg", erreurDe(r), true);
+    $("vf-s-valeur").value = ""; $("vf-s-libelle").value = ""; $("vf-s-source").value = "";
+    message("vf-msg", "Donnée saisie.");
+    afficherValo(r.donnees);
+    chargerHistorique();
+  });
+
+  // ------------------------------------------------------------------ événements (parcours manuel)
   $("va-f-projet").addEventListener("submit", async ev => {
     ev.preventDefault();
     const nom = $("va-p-nom").value.trim();

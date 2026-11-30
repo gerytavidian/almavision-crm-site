@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://sdljbmsiiheoltlixlrr.supabase.co wss://sdljbmsiiheoltlixlrr.supabase.co https://calm-charisma-production-96f320a7.up.railway.app; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Valorisations · Almavision</title><link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="plateforme/coquille.css?v=cc07e53459"><link rel="stylesheet" href="modules/valorisations/valorisations.css?v=e8235568d6"></head><body>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://sdljbmsiiheoltlixlrr.supabase.co wss://sdljbmsiiheoltlixlrr.supabase.co https://calm-charisma-production-96f320a7.up.railway.app; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Valorisations · Almavision</title><link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="plateforme/coquille.css?v=cc07e53459"><link rel="stylesheet" href="modules/valorisations/valorisations.css?v=c46c4da7b6"></head><body>
 <script type="application/json" id="plateforme-config">{"url": "https://sdljbmsiiheoltlixlrr.supabase.co", "cle": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkbGpibXNpaWhlb2x0bGl4bHJyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MjQ0MDUsImV4cCI6MjEwNzEwMDQwNX0.rtelLOAYD-Blu_I2px-7hEmhJ0wQItG-YcQh0QqVWlM", "module": "valorisations", "modules": [{"id": "prospection", "nom": "Prospection Projet", "page": "prospection.html", "ordre": 10, "description": "Sociétés et projets photovoltaïques à prospecter : recherche Corpo et Projets, suivi de l'équipe, tâches, carte.", "statut": "en service", "double_auth": false}, {"id": "dataroom", "nom": "Data Room Access", "page": "dataroom.html", "ordre": 20, "description": "Data rooms personnalisables pour les opérations, fichiers dans le SharePoint d'Almavision.", "statut": "en co-construction", "double_auth": true, "page_invites": "acheteur.html"}, {"id": "valorisations", "nom": "Valorisations", "page": "valorisations.html", "ordre": 30, "description": "Valorisation de portefeuilles photovoltaïques : documents, hypothèses Bas / Central / Haut, modèle Excel rempli et note PDF.", "statut": "en développement", "double_auth": true}, {"id": "pilotage", "nom": "Pilotage", "page": "pilotage.html", "ordre": 40, "description": "Suivi de la plateforme : qualité de la donnée de la Prospection, avancement, et utilisation par l'équipe (Prospection, Data Room, questions posées à Claude).", "statut": "en service", "double_auth": false}], "serveur": "https://calm-charisma-production-96f320a7.up.railway.app"}</script>
 <header class="cq-entete" id="cq-entete"></header>
 <div id="connexion" class="cnx" hidden>
@@ -85,8 +85,9 @@
 <main class="va" id="va">
   <header class="va-entete">
     <h1>Valorisations</h1>
-    <p class="va-sous">Onglet interne de l'équipe, en développement : documents du projet, données extraites avec leur
-      source et validées à la main, hypothèses Bas / Central / Haut, modèle Excel neutre rempli, rapport PDF.</p>
+    <p class="va-sous">Onglet interne de l'équipe, en développement : un dossier de « 2 - Projets » lu par Claude, chaque
+      donnée proposée avec sa source et validée à la main, fiche valo et historique des valos du projet ; prix
+      Bas / Central / Haut, prix des titres et prix max acheteur au TRI cible (en attente du modèle maître).</p>
     <p class="va-essai" id="va-essai" hidden>ESSAI sur le modèle réel PSEUDONYMISÉ (les chiffres restent ceux de l’opération de référence) : la correspondance des cellules n’est pas encore validée par une personne. Ne pas diffuser les fichiers produits.</p>
     <p class="va-demo" id="va-demo" hidden>Démonstration locale FICTIVE : modèle et correspondance de test, jamais le
       modèle d'Almavision ni un vrai projet.</p>
@@ -104,6 +105,130 @@
     <p class="va-aide" id="va-persistance"></p>
     <label class="va-membre" id="va-membre-lib">Compte (démonstration fictive) <input id="va-membre" autocomplete="off" spellcheck="false"></label>
   </section>
+
+  <section class="va-carte" id="vm" aria-labelledby="vm-titre">
+    <h2 id="vm-titre">Modèles maîtres</h2>
+    <p class="va-aide">Deux classeurs du Drive partagé « Almavision » (« 7 - Ressources » > « 1. Finance » > « Model » >
+      « Modèle_Maitre »), lus en lecture seule : un pour les portefeuilles, un pour un actif seul. « Étudier le modèle »
+      copie la version du Drive dans le coffre privé du serveur, en relève la structure (sans les valeurs saisies) et
+      fait proposer par Claude la correspondance des cellules (saisies, résultats, scénarios) ; une personne la vérifie,
+      la corrige et la valide.</p>
+    <p class="vm-avertissement" id="vm-avertissement">Tant que la correspondance d'un modèle n'est pas validée, aucune
+      valorisation n'utilise ce modèle et les documents restent NON VALIDÉS. Une validation ne vaut que pour la version
+      du modèle étudiée : une nouvelle version est à revalider.</p>
+    <p class="va-aide" id="vm-dossier"></p>
+    <p class="va-msg" id="vm-msg" role="status"></p>
+    <div class="vm-types" id="vm-types"></div>
+  </section>
+
+  <section class="va-carte" id="vr" aria-labelledby="vr-titre" hidden>
+    <div class="va-ligne"><button class="btn small" type="button" id="vr-fermer">← Retour aux modèles</button></div>
+    <h2 id="vr-titre"></h2>
+    <p class="va-aide" id="vr-meta"></p>
+    <p class="vm-avertissement" id="vr-avertissement"></p>
+    <p class="va-msg" id="vr-msg" role="status"></p>
+    <h3>Champs de saisie</h3>
+    <table class="va-table"><thead><tr><th>Champ de la fiche</th><th>Onglet!cellule</th><th>Libellé lu</th><th>Unité</th>
+      <th>Confiance</th><th>Justification</th><th>Action</th></tr></thead><tbody id="vr-champs"></tbody></table>
+    <h3>Résultats</h3>
+    <table class="va-table"><thead><tr><th>Résultat</th><th>Onglet!cellule</th><th>Libellé lu</th><th>Unité</th>
+      <th>Confiance</th><th>Justification</th><th>Action</th></tr></thead><tbody id="vr-resultats"></tbody></table>
+    <p class="va-aide" id="vr-prixmax"></p>
+    <form class="va-ligne" id="vr-f-ajout" novalidate>
+      <label for="vr-a-groupe">Ajouter ou désigner</label>
+      <select id="vr-a-groupe"><option value="resultats">un résultat</option><option value="champs">un champ de saisie</option></select>
+      <input id="vr-a-cle" list="vr-a-cles" maxlength="61" placeholder="clé (ex. prix_titres)" spellcheck="false" size="14">
+      <datalist id="vr-a-cles"><option value="prix_titres"><option value="tri"><option value="van"><option value="valeur_entreprise"></datalist>
+      <select id="vr-a-feuille" aria-label="Onglet"></select>
+      <input id="vr-a-cellule" maxlength="10" placeholder="cellule (C12)" spellcheck="false" size="8">
+      <select id="vr-a-unite" aria-label="Unité"></select>
+      <button class="btn small" type="submit">Ajouter</button>
+    </form>
+    <h3>Scénarios</h3>
+    <p id="vr-scenarios"></p>
+    <h3>Tableaux de sites</h3>
+    <div id="vr-tableaux"></div>
+    <h3>Points d'attention</h3>
+    <ul class="vf-points" id="vr-points"></ul>
+    <h3>Éléments écartés (contrôle contre la structure du classeur)</h3>
+    <ul class="vf-points" id="vr-ecartes"></ul>
+    <h3>Structure du classeur</h3>
+    <p class="va-aide" id="vr-inventaire"></p>
+    <div class="va-ligne"><button class="btn primary small" type="button" id="vr-valider">Valider la correspondance</button></div>
+    <h3>Historique</h3>
+    <ul class="vf-points" id="vr-historique"></ul>
+  </section>
+
+  <section class="va-carte" id="vn" aria-labelledby="vn-titre">
+    <h2 id="vn-titre">Nouvelle valorisation</h2>
+    <p class="va-aide">Dossiers de « 2 - Projets » (Drive partagé « Almavision »). « Valoriser » fait lire tout le dossier
+      (sous-dossiers compris) par Claude, en lecture seule : rien n'est écrit dans le Drive. Chaque donnée proposée garde
+      sa source et n'est retenue qu'après validation par un membre de l'équipe. Le contenu des documents est traité
+      comme une donnée : une consigne écrite dedans n'est jamais suivie.</p>
+    <form class="va-ligne" id="vn-f-recherche" novalidate role="search">
+      <label for="vn-recherche">Rechercher un dossier</label>
+      <input id="vn-recherche" type="search" maxlength="200" placeholder="Nom du projet" spellcheck="false">
+      <button class="btn small" type="submit">Rechercher</button>
+    </form>
+    <p class="va-msg" id="vn-msg" role="status"></p>
+    <ul class="vn-dossiers" id="vn-dossiers"></ul>
+  </section>
+
+  <section class="va-carte" id="vh" aria-labelledby="vh-titre">
+    <h2 id="vh-titre">Valorisations</h2>
+    <div class="va-ligne"><label for="vh-filtre">Dossier</label>
+      <select id="vh-filtre"><option value="">Tous les dossiers</option></select></div>
+    <p class="va-msg" id="vh-msg" role="status"></p>
+    <div class="vh-cartes" id="vh-cartes"></div>
+  </section>
+
+  <section class="va-carte" id="vf" aria-labelledby="vf-titre" hidden>
+    <div class="va-ligne"><button class="btn small" type="button" id="vf-fermer">← Retour aux valorisations</button></div>
+    <h2 id="vf-titre"></h2>
+    <p class="va-aide" id="vf-meta"></p>
+    <p class="va-aide"><a id="vf-drive" target="_blank" rel="noopener noreferrer">Ouvrir le dossier dans Google Drive</a></p>
+    <p class="va-msg" id="vf-msg" role="status"></p>
+    <div id="vf-lecture"></div>
+    <div class="vf-modele" id="vf-modele">
+      <div class="va-ligne"><label for="vf-m-type">Modèle maître</label>
+        <select id="vf-m-type"><option value="portefeuille">Portefeuille</option><option value="actif_seul">Actif seul</option></select>
+        <button class="btn small" type="button" id="vf-m-enregistrer">Retenir ce modèle</button>
+        <span id="vf-m-etat"></span></div>
+      <p class="va-aide" id="vf-m-info"></p>
+    </div>
+    <div class="vf-prix" id="vf-prix"></div>
+    <form class="va-ligne" id="vf-f-tri" novalidate>
+      <label for="vf-tri">TRI cible de l'acheteur (fonds propres, %)</label>
+      <input id="vf-tri" inputmode="decimal" size="6">
+      <button class="btn small" type="submit">Enregistrer</button>
+    </form>
+    <h3>Résumé du dossier</h3>
+    <p class="vf-resume" id="vf-resume"></p>
+    <h3>Données du projet</h3>
+    <table class="va-table"><thead><tr><th>Donnée</th><th>Valeur</th><th>Source</th><th>Confiance</th><th>Statut</th>
+      <th>Action</th></tr></thead><tbody id="vf-projet"></tbody></table>
+    <h3>Hypothèses</h3>
+    <table class="va-table"><thead><tr><th>Donnée</th><th>Valeur</th><th>Source</th><th>Confiance</th><th>Statut</th>
+      <th>Action</th></tr></thead><tbody id="vf-hypotheses"></tbody></table>
+    <p class="va-manquants" id="vf-manquants"></p>
+    <form class="va-ligne" id="vf-f-saisie" novalidate>
+      <label for="vf-s-cle">Saisie manuelle</label><select id="vf-s-cle"></select>
+      <input id="vf-s-libelle" maxlength="200" placeholder="Libellé de la donnée" hidden>
+      <input id="vf-s-valeur" placeholder="Valeur" maxlength="500">
+      <select id="vf-s-unite" aria-label="Unité"></select>
+      <input id="vf-s-source" maxlength="500" placeholder="Source (document, page, échange…)" size="30">
+      <button class="btn small" type="submit">Enregistrer</button>
+    </form>
+    <h3>Points d'attention</h3>
+    <ul class="vf-points" id="vf-points"></ul>
+    <h3>Documents du dossier</h3>
+    <ul class="va-docs" id="vf-documents"></ul>
+  </section>
+
+  <details class="va-carte va-ancien" id="va-ancien">
+    <summary>Parcours manuel (ancien)</summary>
+    <p class="va-aide">Dépôt des documents à la main, saisie par cases et génération sur le modèle de correspondance
+      actuel ; gardé le temps que le modèle maître remplace ce parcours.</p>
 
   <section class="va-carte" aria-labelledby="va-t-projet">
     <h2 id="va-t-projet">Projet</h2>
@@ -183,7 +308,8 @@
       <p class="va-msg" id="va-d-msg" role="status"></p>
     </section>
   </div>
+  </details>
 </main>
 <script src="plateforme/coquille.js?v=169ff4ab4f"></script>
-<script src="modules/valorisations/valorisations.js?v=84ae7d7e24"></script>
+<script src="modules/valorisations/valorisations.js?v=ef18acf09e"></script>
 </body></html>
