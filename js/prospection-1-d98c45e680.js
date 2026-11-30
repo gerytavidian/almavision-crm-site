@@ -1328,13 +1328,14 @@ async function search(){
   } finally { $("go").disabled = false; }
   showNote(); refresh();
 }
-function mode(){ return $("v-projets").hidden ? "corpo" : "projets"; }
+function mode(){ return $("v-projets").hidden && $("v-carte").hidden ? "corpo" : "projets"; }   // la carte suit la recherche Projets
 function showNote(){ const n = mode() === "projets" ? paiNote : aiNote; $("ai-note").hidden = !n; $("ai-note").innerHTML = n; }
 function setHero(){
   const pj = mode() === "projets";
   $("fz-c").hidden = pj; $("fz-p").hidden = !pj;
-  $("hero-e").textContent = pj ? "Prospection · Projets" : "Prospection · Sociétés";
-  $("hero-t").innerHTML = pj ? "Trouvez des <span>projets à vendre</span>" : "Trouvez vos prochaines <span>cibles</span>";
+  const surCarte = !$("v-carte").hidden;
+  $("hero-e").textContent = surCarte ? "Prospection · Carte" : pj ? "Prospection · Projets" : "Prospection · Sociétés";
+  $("hero-t").innerHTML = surCarte ? "Les projets de votre recherche <span>sur la carte</span>" : pj ? "Trouvez des <span>projets à vendre</span>" : "Trouvez vos prochaines <span>cibles</span>";
   $("hero-sub").textContent = pj ? `${fmt(PROJ.length)} projets : centrales en service, lauréats CRE, projets en développement${NB_OSM ? ` (dont ${fmt(NB_OSM)} toitures en service vues sur OpenStreetMap)` : ""} · liés à leur société propriétaire`
     : `${fmt(LEADS.length)} propriétaires et développeurs de centrales solaires, classés selon leur probabilité d'avoir des actifs ou des projets à vendre · données du ${DATA.genere}`;
   $("q").placeholder = pj ? "Décrivez les projets que vous cherchez, ou tapez un nom de projet, une commune, un propriétaire…" : "Décrivez les leads que vous cherchez, ou tapez un nom de société, de projet, un SIREN, une ville…";
@@ -1596,7 +1597,8 @@ document.addEventListener("keydown", e => { if (e.target.closest && e.target.clo
 // Une seule distinction : en service (centrales construites, toitures OpenStreetMap) ou projet (développement, lauréat,
 // chantier). Position précise (centre du parc vu par satellite, installation OpenStreetMap rattachée, emprise ou
 // lieu-dit de l'avis MRAe) en couleur franche ; position approximative (centre de la commune, toiture OpenStreetMap
-// « à vérifier ») en pâle, si la case est cochée. Après une Recherche Corpo : les projets des sociétés trouvées.
+// « à vérifier ») en pâle, si la case est cochée. Seulement les résultats de la recherche Projets, dont la barre est
+// aussi affichée au-dessus de la carte (mode() renvoie « projets » sur la carte).
 // Fond : Google Maps sur le site (clé dans la config de la page, window.__gmaps), avec les marqueurs de Google ; sinon
 // les départements dessinés par d3.
 let MAP = null, GMAP = null, gmCree = null, gmPret = null, gmPanne = false, gmVus = "", gmTour = 0;
@@ -1608,8 +1610,8 @@ const COUL = {S: {fond: "#1E8E3E", bord: "#137333", pale: "#A8DAB5", nom: "En se
 const catProjet = p => p.t === "S" || p.t === "O" ? "S" : "P";
 // élément de la carte : {p, la, lo, ap (position approximative), c (catégorie S ou P)}
 function pointsCarte(){
-  const corpo = lastMode !== "projets", quoi = $("m-quoi").value, approx = $("m-approx").checked, vus = new Set(), pts = [];
-  const base = corpo ? current.flatMap(l => PK.get(l.k) || []) : pcur;
+  const quoi = $("m-quoi").value, approx = $("m-approx").checked, vus = new Set(), pts = [];
+  const base = pcur;   // résultats de la recherche Projets (barre ci-dessus)
   let precis = 0, approxN = 0, sans = 0;
   for (const p of base) {
     if (vus.has(p.i)) continue;
@@ -1623,7 +1625,7 @@ function pointsCarte(){
     pts.push({p, la: pos[0], lo: pos[1], ap: !exact, c});
     exact ? precis++ : approxN++;
   }
-  return {pts, precis, approx: approxN, sans, vus: vus.size, total: corpo ? current.length : pcur.length, corpo, quoi, approxCoche: approx};
+  return {pts, precis, approx: approxN, sans, vus: vus.size, total: pcur.length, quoi, approxCoche: approx};
 }
 // dessin de l'épingle de Google Maps pour la légende seulement (sur la carte : les vrais marqueurs de Google)
 const EPINGLE = "M0 0C-2-6-9-10-9-18a9 9 0 1 1 18 0c0 8-7 12-9 18z";
@@ -1666,7 +1668,7 @@ async function renderMap(){
     (google ? `<span><span class="gm-grp" style="display:inline-flex;transform:none;vertical-align:-2px;margin-right:6px;font-size:10px;box-shadow:none"><span class="s" style="padding:2px 5px;min-width:0">12</span><span class="p" style="padding:2px 5px;min-width:0">5</span></span>Groupe : nombre en service | nombre de projets (clic : zoom, ou liste s'ils sont au même endroit)</span>` : "");
   $("m-info").textContent = `${fmt(r.pts.length)} projet${r.pts.length > 1 ? "s" : ""} placé${r.pts.length > 1 ? "s" : ""}` +
     ` (${fmt(r.precis)} à position précise${r.approxCoche ? `, ${fmt(r.approx)} au centre de leur commune` : ""})` +
-    (r.corpo ? ` : les projets des ${fmt(r.total)} sociétés de la dernière recherche dans Sociétés` : ` sur ${fmt(r.total)} trouvés par la dernière recherche dans Projets`) +
+    ` sur ${fmt(r.total)} trouvés par la recherche` +
     `${r.quoi ? " · filtre : " + $("m-quoi").selectedOptions[0].textContent : ""}` +
     `${r.sans ? ` · ${fmt(r.sans)} sans aucune position ne sont pas sur la carte` : ""}` +
     `${r.pts.length >= MAX_CARTE ? ` · limité aux ${fmt(MAX_CARTE)} premiers selon le tri` : ""}.`;
@@ -1801,52 +1803,8 @@ async function initGoogle(){
   };
   carte.addListener("idle", () => g.afficher());
   carte.addListener("click", () => listeCarte(null));
-  // recherche sur la carte : aller à un projet ou à une adresse / commune
-  g.allerA = (la, lo, zoom) => { carte.panTo({lat: la, lng: lo}); carte.setZoom(zoom); };
   return g;
 }
-
-/* Recherche sur la carte : projets de la carte (nom, société, commune…) et adresses ou communes de la Base Adresse
-   Nationale (api-adresse.data.gouv.fr, service public sans clé ; seule adresse extérieure ajoutée à la règle CSP du
-   module). Choisir un projet le montre et ouvre sa fiche ; choisir une adresse y centre la carte. */
-(() => {
-  const champ = $("m-cherche"), liste = $("m-sugg"); let choix = [], actif = -1, minuteur = 0, demande = 0;
-  const fermer = () => { liste.hidden = true; actif = -1; };
-  const montrer = () => {
-    if (!choix.length) { liste.innerHTML = `<li class="h">Aucun résultat</li>`; liste.hidden = false; return; }
-    let h = "", groupe = "";
-    choix.forEach((c, k) => { if (c.g !== groupe) { groupe = c.g; h += `<li class="h">${c.g}</li>`; }
-      h += `<li><button type="button" data-k="${k}"${k === actif ? ' class="act"' : ""}>${c.html}</button></li>`; });
-    liste.innerHTML = h; liste.hidden = false; };
-  const aller = c => { fermer(); champ.blur();
-    if (c.e) { const e = c.e; if (GMAP && !gmPanne) GMAP.allerA(e.la, e.lo, e.ap ? 13 : 16); openProjet(e.p.i); }
-    else if (GMAP && !gmPanne) GMAP.allerA(c.la, c.lo, c.zoom);
-    else toast("La recherche d'adresse a besoin de la carte Google"); };
-  const chercher = async () => {
-    const q = champ.value.trim(), n = ++demande; if (q.length < 2) { choix = []; fermer(); return; }
-    const mots = fold(q).split(/\s+/).filter(Boolean), es = (GMAP && GMAP.es.length ? GMAP.es : pointsCarte().pts);
-    const projets = es.filter(e => { const x = e.p._txt || fold([e.p.n, e.p.owner, e.p.com].join(" ")); return mots.every(w => x.includes(w)); }).slice(0, 8).map(e => ({g: "Projets de la carte", e,
-      html: `${esc(e.p.n || "Projet sans nom")}<br><small>${esc(TP[e.p.t] || "")}${e.p.kw ? " · " + mw(e.p.kw) : ""}${e.p.com ? " · " + esc(e.p.com) : ""}${e.ap ? " · position approximative" : ""}</small>`}));
-    choix = projets; montrer();
-    let lieux = [];
-    try {
-      const j = window.__adresses ? await window.__adresses(q) : {features: []};   // appel fait par prospection.js
-      lieux = (j.features || []).map(x => ({g: "Adresses et communes", la: x.geometry.coordinates[1], lo: x.geometry.coordinates[0],
-        zoom: {municipality: 13, locality: 15, street: 16}[x.properties.type] || 17,
-        html: `${esc(x.properties.label)}<br><small>${esc(x.properties.context || "")}</small>`}));
-    } catch (e) { /* service d'adresses indisponible : seulement les projets */ }
-    if (n !== demande) return;
-    choix = projets.concat(lieux); montrer();
-  };
-  champ.addEventListener("input", () => { clearTimeout(minuteur); minuteur = setTimeout(chercher, 250); });
-  champ.addEventListener("keydown", ev => {
-    if (liste.hidden || !choix.length) { if (ev.key === "Enter") chercher(); return; }
-    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); actif = (actif + (ev.key === "ArrowDown" ? 1 : -1) + choix.length) % choix.length; montrer(); }
-    else if (ev.key === "Enter") { ev.preventDefault(); aller(choix[Math.max(actif, 0)]); }
-    else if (ev.key === "Escape") fermer(); });
-  liste.addEventListener("mousedown", ev => { const b = ev.target.closest("button"); if (b) { ev.preventDefault(); aller(choix[+b.dataset.k]); } });
-  champ.addEventListener("blur", () => setTimeout(fermer, 150));
-})();
 
 /* Carte simple (sans clé Google) : contours des départements dessinés par d3 */
 async function carteD3(pts){
@@ -1892,8 +1850,8 @@ $("m-approx").onchange = () => renderMap();
 /* ---------------- navigation ---------------- */
 function show(v){ document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.v === v));
   if (SEL.k.ids.size || SEL.p.ids.size) { viderSel("k"); viderSel("p"); }
-  ["recherche", "projets", "prospection", "taches", "carte"].forEach(x => $("v-" + x).hidden = x !== v); $("hero").hidden = !["recherche", "projets"].includes(v); store.set("vue", v);
-  if (v === "recherche" || v === "projets") { lastMode = v; setHero(); }
+  ["recherche", "projets", "prospection", "taches", "carte"].forEach(x => $("v-" + x).hidden = x !== v); $("hero").hidden = !["recherche", "projets", "carte"].includes(v); store.set("vue", v);
+  if (v === "recherche" || v === "projets" || v === "carte") { lastMode = v === "carte" ? "projets" : v; setHero(); }
   if (v === "projets") renderProjets();
   if (v === "prospection") renderProsp();
   if (v === "taches") renderTodo(); if (v === "carte") renderMap(); }
