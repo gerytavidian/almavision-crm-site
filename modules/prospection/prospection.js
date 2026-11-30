@@ -12,6 +12,7 @@ window.__pret = (async () => {
   // clé Google Maps du site (clé de navigateur, limitée au site chez Google) : sans elle, la carte simple d3
   const conf = JSON.parse(document.getElementById("plateforme-config").textContent);
   if (conf.google_maps) window.__gmaps = conf.google_maps;
+  if (conf.google_maps_id) window.__gmapsId = conf.google_maps_id;   // identifiant de carte (marqueurs de Google)
 
   // Données de l'application : gzip en base64, décompressé dans le navigateur.
   // Cache local (trafic) : un membre de l'équipe qui a choisi « Rester connecté » garde les fichiers compressés sur
