@@ -1712,7 +1712,7 @@ async function initGoogle(){
   let surMarqueur = false;
   const marqueur = p => {
     const m = new AdvancedMarkerElement({position: {lat: p.pt[0], lng: p.pt[1]}, title: p.n || "Projet", gmpClickable: true});
-    m.addListener("click", () => { bulle(null); carte.panTo({lat: p.pt[0], lng: p.pt[1]}); if (carte.getZoom() < 16) carte.setZoom(16); openProjet(p.i); });
+    m.addEventListener("gmp-click", () => { bulle(null); carte.panTo({lat: p.pt[0], lng: p.pt[1]}); if (carte.getZoom() < 16) carte.setZoom(16); openProjet(p.i); });
     m.addEventListener("mouseenter", e => { surMarqueur = true; const r = div.getBoundingClientRect(); bulle(p, e.clientX - r.left, e.clientY - r.top, div.clientWidth); });
     m.addEventListener("mouseleave", () => { surMarqueur = false; bulle(null); });
     return m;
