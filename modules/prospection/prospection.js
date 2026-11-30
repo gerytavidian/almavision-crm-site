@@ -151,6 +151,10 @@ window.__pret = (async () => {
     const consigne = typeof input === "string" ? input : input.filter(t => t.role === "user").map(t => typeof t.content === "string" ? t.content : "").join("\n\n");
     const {data: n, error} = await sb.rpc("ia_demander", {consigne});
     if (error) throw echec(error.hint === "rate_limited" ? "rate_limited" : error.code === "42501" ? "not_granted" : "unavailable", error.message);
+    // texte de la question (dernière ligne « Demande : … » de la consigne) gardé pour le module Pilotage ; sans effet
+    // tant que le module n'est pas installé
+    const question = (/\nDemande : ([^]*)$/.exec(consigne) || [])[1];
+    if (question && question.trim()) sb.rpc("pi_noter_question", {p_demande: n, p_question: question.trim().slice(0, 2000)}).then(() => {}, () => {});
     for (const debut = Date.now(); Date.now() - debut < 150000; ) {
       if (opts.signal && opts.signal.aborted) throw echec("cancelled", "annulé");
       await new Promise(ok => setTimeout(ok, 1000));

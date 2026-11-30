@@ -151,9 +151,10 @@
     // session fermée ailleurs (autre onglet, jeton expiré qui ne se renouvelle plus) : même chose
     sb.auth.onAuthStateChange(evt => { if (evt === "SIGNED_OUT" && !sortie) { effacerJetons(); couper().then(() => location.reload()); } });
 
-    let session = null;
+    let session = null, nouvelleConnexion = false;
     try { ({data: {session}} = await sb.auth.getSession()); } catch { session = null; }
     if (!session) {
+      nouvelleConnexion = true;
       attente.hidden = true; ecran.hidden = false;
       const caseRester = document.getElementById("cnx-rester");
       caseRester.checked = rester();
@@ -463,6 +464,13 @@
 
     // dernier module ouvert (accueil sans « #accueil ») : membres seulement, jamais la page des invités
     if (MODULE && membre && !PAGE_INVITES) { try { localStorage.setItem("plateforme:dernier", MODULE.page); } catch {} }
+    // visites de l'équipe (module Pilotage) : connexion et module ouvert, dédoublonnés par la base (une par demi-heure) ;
+    // sans effet tant que le module n'est pas installé, jamais pour un invité
+    if (membre) {
+      const noter = type => sb.rpc("pi_noter", {p_module: MODULE ? MODULE.id : "accueil", p_type: type}).then(() => {}, () => {});
+      if (nouvelleConnexion) noter("connexion");
+      noter("ouverture");
+    }
     if (attentePropre) attente.hidden = true;
     return {
       sb, session, esc, telecharger, changerMdp, menuModules, menuCompte, marque,
