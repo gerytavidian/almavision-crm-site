@@ -1599,7 +1599,7 @@ document.addEventListener("keydown", e => { if (e.target.closest && e.target.clo
 // « à vérifier ») en pâle, si la case est cochée. Après une Recherche Corpo : les projets des sociétés trouvées.
 // Fond : Google Maps sur le site (clé dans la config de la page, window.__gmaps), avec les marqueurs de Google ; sinon
 // les départements dessinés par d3.
-let MAP = null, GMAP = null, gmPret = null, gmPanne = false, gmVus = "";
+let MAP = null, GMAP = null, gmCree = null, gmPret = null, gmPanne = false, gmVus = "", gmTour = 0;
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const MAX_CARTE = 60000;   // toute une recherche tient sur la carte
 // couleurs des deux catégories : vert et rouge de Google ; pâles pour les positions approximatives
@@ -1682,7 +1682,7 @@ function chargerGoogle(){
   if (!gmPret) gmPret = new Promise((ok, ko) => {
     window.__gmInit = ok;
     window.gm_authFailure = () => {   // clé refusée par Google (restriction de site, facturation) : retour à la carte simple
-      gmPanne = true; if (GMAP) { GMAP.div.remove(); GMAP = null; }
+      gmPanne = true; if (GMAP) { GMAP.div.remove(); GMAP = null; } gmCree = null; document.querySelectorAll("#gmap").forEach(d => d.remove());
       if (!$("v-carte").hidden) renderMap().then(() => $("m-info").textContent += " Google Maps a refusé la clé du site : carte simple.");
     };
     const s = document.createElement("script");
@@ -1700,7 +1700,12 @@ async function carteGoogle(pts){
   await chargerGoogle();
   if (!window.Supercluster) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = window.__lib.supercluster;
     s.onload = ok; s.onerror = () => ko(new Error("bibliothèque de regroupement non chargée")); document.head.appendChild(s); });
-  if (!GMAP) GMAP = await initGoogle();
+  // une seule carte, même si l'affichage est demandé deux fois de suite (onglet ouvert pendant l'arrivée des données) :
+  // la création est partagée, et seul le dernier appel affiche ses projets
+  const tour = ++gmTour;
+  if (!gmCree) gmCree = initGoogle();
+  GMAP = await gmCree;
+  if (tour !== gmTour) return;
   $("map").hidden = true; GMAP.div.hidden = false;
   GMAP.charger(pts);
   // nouvelle recherche : la carte se cadre sur ses projets
@@ -1724,7 +1729,7 @@ async function initGoogle(){
   const {Map: CarteGoogle} = await google.maps.importLibrary("maps");   // renommée : Map reste le dictionnaire JS
   const {AdvancedMarkerElement, PinElement} = await google.maps.importLibrary("marker");
   const wrap = $("mapwrap"), div = document.createElement("div");
-  div.id = "gmap"; div.style.height = Math.max(420, Math.min(wrap.clientWidth * .9, innerHeight - 220)) + "px"; wrap.prepend(div);
+  div.id = "gmap"; div.style.height = Math.max(420, Math.min(wrap.clientWidth * .9, innerHeight - 220)) + "px"; wrap.querySelectorAll("#gmap").forEach(d => d.remove()); wrap.prepend(div);
   const fond = store.get("carte-fond");
   // mapId : exigé par Google pour ses marqueurs (identifiant de carte du projet Google Cloud, sinon celui de démonstration)
   const carte = new CarteGoogle(div, {center: {lat: 46.6, lng: 2.4}, zoom: 6, mapId: window.__gmapsId || "DEMO_MAP_ID",
@@ -1848,6 +1853,7 @@ async function carteD3(pts){
   if (!window.d3) await new Promise(ok => { const s = document.createElement("script"); s.src = window.__lib.d3; s.onload = ok; s.onerror = ok; document.head.appendChild(s); });
   if (!window.d3 || !DATA.deps || !DATA.deps.length) { $("m-info").textContent = "La carte n'est pas disponible dans cette vue."; return; }
   $("map").hidden = false;
+  document.querySelectorAll("#gmap").forEach(d => d.hidden = true);   // jamais les deux cartes à la fois
   if (!MAP) MAP = initMap();
   // positions approximatives d'abord (dessous), puis les précises par-dessus
   MAP.pts = [...pts].sort((a, b) => b.ap - a.ap).map(e => { const xy = MAP.proj([e.lo, e.la]);
