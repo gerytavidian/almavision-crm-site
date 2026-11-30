@@ -554,7 +554,10 @@ document.addEventListener("toggle", e => {
     document.querySelectorAll("details.msel[open]").forEach(d => { if (d !== e.target) d.open = false; });
 }, true);
 function filtreUI(boxId, spec, getF, onChange, onReset){
-  const box = $(boxId), cle = "fp_" + boxId;
+  // panneau des filtres replié à chaque arrivée sur la page (choix de Géry du 30/11/2026) : ouvert ou fermé seulement
+  // le temps de la visite ; le bouton « Filtres » garde le nombre de filtres actifs
+  const box = $(boxId);
+  let ouvertIci = false;
   const actifs = () => { const F_ = getF(); let n = 0; for (const g of spec) for (const it of g.items) {
     if (it.t === "range") n += (F_[it.k + "_min"] != null || F_[it.k + "_max"] != null) ? 1 : 0;
     else if (it.t === "multi") n += F_[it.k].length ? 1 : 0; else if (it.t === "text") n += F_[it.k].length ? 1 : 0;
@@ -574,14 +577,14 @@ function filtreUI(boxId, spec, getF, onChange, onReset){
     return `<div class="frange"><span class="fl" title="${esc(it.lab)}">${it.lab}</span><select data-c="${it.k}" aria-label="${it.lab}" class="${F_[it.k] ? "on" : ""}"><option value="">Tous</option><option value="1" ${F_[it.k] ? "selected" : ""}>Oui</option></select></div>`;
   }
   function peindre(){
-    const F_ = getF(), ouvert = store.get(cle) !== "0", n = actifs();
+    const F_ = getF(), ouvert = ouvertIci, n = actifs();
     box.innerHTML = `<div class="fbar"><button type="button" class="btn ftog" aria-expanded="${ouvert}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Filtres${n ? ` <span class="badge">${n}</span>` : ""}</button>
       ${n ? `<button type="button" class="btn small freset">Tout effacer</button>` : ""}</div>
       <div class="fpanel" ${ouvert ? "" : "hidden"}>${spec.map(g => `<div class="fgroup" role="group" aria-label="${g.g}"><div class="fglab">${g.g}</div><div class="fitems">${g.items.map(it => champ(it, F_)).join("")}</div></div>`).join("")}</div>`;
   }
   let t;
   box.addEventListener("click", e => {
-    const tog = e.target.closest(".ftog"); if (tog) { const o = tog.getAttribute("aria-expanded") !== "true"; store.set(cle, o ? "1" : "0"); peindre(); return; }
+    const tog = e.target.closest(".ftog"); if (tog) { ouvertIci = tog.getAttribute("aria-expanded") !== "true"; peindre(); return; }
     if (e.target.closest(".freset")) { onReset(); return; }
     const mx = e.target.closest("button[data-mx]");
     if (mx) { getF()[mx.dataset.mx] = []; onChange(true); return; }
