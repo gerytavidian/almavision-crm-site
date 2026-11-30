@@ -1614,6 +1614,7 @@ function pointsCarte(){
 const palette = () => ({P1: css("--p1"), P2: css("--p2"), autre: css("--p3")});   // lue une fois par dessin
 // épingle rouge de Google Maps (18 × 27, pointe en 0,0, tête centrée en 0,-18) : légende (SVG) et calque (canvas)
 const EPINGLE = "M0 0C-2-6-9-10-9-18a9 9 0 1 1 18 0c0 8-7 12-9 18z";
+const ZOOM_SANS_GROUPE = 15;   // à partir de ce zoom, chaque projet a son épingle (plus de pastilles)
 const couleurPt = (p, pal) => p.t === "O" ? "#2A5B86" : pal[p.pr] || pal.autre;
 const rayonPt = p => p.t === "O" ? 2.2 : Math.min(7, 2 + Math.sqrt(p.kw || 0) / 30);
 // toitures OpenStreetMap dessinées en dernier (par-dessus), en petits points : sinon cachées sous les autres
@@ -1630,7 +1631,8 @@ function pointProche(liste, x, y){ let best = null, bd = 120;
 async function renderMap(){
   const r = pointsCarte();
   $("legend").innerHTML = window.__gmaps && !gmPanne
-    ? `<span><svg width="11" height="16" viewBox="-9 -27 18 27" aria-hidden="true" style="vertical-align:-3px"><path d="${EPINGLE}" fill="#EA4335" stroke="#B31412"/><circle cy="-18" r="3.2" fill="#B31412"/></svg> Projet à position précise (clic : fiche)</span>`
+    ? `<span><svg width="11" height="16" viewBox="-9 -27 18 27" aria-hidden="true" style="vertical-align:-3px"><path d="${EPINGLE}" fill="#EA4335" stroke="#B31412"/><circle cy="-18" r="3.2" fill="#B31412"/></svg> Projet à position précise (clic : fiche)</span>` +
+      `<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-3px"><circle cx="8" cy="8" r="7" fill="#EA4335" stroke="#fff" stroke-width="1.5"/><text x="8" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">n</text></svg> Groupe de projets proches (clic : zoom)</span>`
     : `<span><i style="background:${css("--p1")}"></i>P1</span><span><i style="background:${css("--p2")}"></i>P2</span>` +
       `<span><i style="background:${css("--p3")}"></i>P3 et autres</span><span><i style="background:#2A5B86"></i>Toiture vue sur OpenStreetMap</span><span>Taille : puissance</span>`;
   $("m-info").textContent = `${fmt(r.pts.length)} projet${r.pts.length > 1 ? "s" : ""} placé${r.pts.length > 1 ? "s" : ""}` +
@@ -1669,8 +1671,7 @@ async function carteGoogle(pts){
   await chargerGoogle();
   if (!GMAP) GMAP = await initGoogle();
   $("map").hidden = true; GMAP.div.hidden = false;
-  // du nord au sud : l'épingle la plus au sud est dessinée en dernier, sa tête passe devant la pointe des autres
-  GMAP.pts = [...pts].sort((a, b) => b.pt[0] - a.pt[0]).map(p => ({p, w: monde(p.pt[0], p.pt[1])}));
+  GMAP.pts = pts.map(p => ({p, w: monde(p.pt[0], p.pt[1])}));   // l'ordre d'affichage est fait au dessin
   // nouvelle recherche : la carte se cadre sur ses projets
   const vus = pts.length + ":" + (pts[0] && pts[0].i) + ":" + (pts.length && pts[pts.length - 1].i);
   if (vus !== gmVus && pts.length) {
@@ -1706,27 +1707,70 @@ async function initGoogle(){
     Object.assign(cal.cv.style, {left: (pc.x - w / 2) + "px", top: (pc.y - h / 2) + "px", width: w + "px", height: h + "px"});
     if (cal.cv.width !== w * dpr || cal.cv.height !== h * dpr) { cal.cv.width = w * dpr; cal.cv.height = h * dpr; }
     const c = cal.cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-    // épingles rouges, plus petites vue de loin (France entière) et à la taille de Google à partir du zoom 10
-    const s = Math.min(1, .55 + Math.max(0, zoom - 5) * .09), haut = 27 * s, ecran = [];
-    c.fillStyle = "#EA4335"; c.strokeStyle = "#B31412"; c.lineWidth = 1 / s;
+    // regroupement : les projets d'une même case de 56 px (grille fixée sur le monde, stable quand on déplace la carte)
+    // forment une pastille numérotée ; un projet seul dans sa case reste une épingle ; plus de regroupement au zoom 15
+    const CASE = 56, groupes = new Map(), seuls = [];
     for (const q of g.pts) {
       const x = (q.w[0] - m0[0]) * z, y = (q.w[1] - m0[1]) * z;
-      if (x < -12 || y < -2 || x > w + 12 || y - haut > h + 2) continue;
-      c.save(); c.translate(x, y); c.scale(s, s);
+      if (x < -CASE || y < -CASE || x > w + CASE || y > h + CASE) continue;
+      if (zoom >= ZOOM_SANS_GROUPE) { seuls.push({x, y, p: q.p}); continue; }
+      const k = Math.floor(q.w[0] * z / CASE) + ":" + Math.floor(q.w[1] * z / CASE);
+      let gr = groupes.get(k); if (!gr) groupes.set(k, gr = {sx: 0, sy: 0, ps: []});
+      gr.sx += x; gr.sy += y; gr.ps.push(q.p);
+    }
+    const pastilles = [];
+    for (const gr of groupes.values()) {
+      if (gr.ps.length === 1) seuls.push({x: gr.sx, y: gr.sy, p: gr.ps[0]});
+      else pastilles.push({x: gr.sx / gr.ps.length, y: gr.sy / gr.ps.length, ps: gr.ps});
+    }
+    // épingles rouges (du nord au sud : la tête passe devant la pointe), plus petites de loin, taille Google au zoom 10
+    const s = Math.min(1, .55 + Math.max(0, zoom - 5) * .09), ecran = [];
+    seuls.sort((a, b) => a.y - b.y);
+    c.fillStyle = "#EA4335"; c.strokeStyle = "#B31412"; c.lineWidth = 1 / s;
+    for (const e of seuls) {
+      if (e.x < -12 || e.y < -2 || e.x > w + 12 || e.y - 27 * s > h + 2) continue;
+      c.save(); c.translate(e.x, e.y); c.scale(s, s);
       c.fill(PIN); c.stroke(PIN);
       c.beginPath(); c.arc(0, -18, 3.2, 0, 2 * Math.PI); c.fillStyle = "#B31412"; c.fill(); c.fillStyle = "#EA4335";
       c.restore();
-      ecran.push({x, y: y - 18 * s, p: q.p});   // on vise la tête de l'épingle
+      ecran.push({x: e.x, y: e.y - 18 * s, r: 9 * s + 3, p: e.p});   // on vise la tête de l'épingle
+    }
+    // pastilles par-dessus : rouge des épingles, halo, nombre de projets en blanc ; taille selon le nombre
+    c.textAlign = "center"; c.textBaseline = "middle";
+    for (const e of pastilles) {
+      const n = e.ps.length, r = Math.min(26, 12 + Math.log10(n) * 6);
+      c.beginPath(); c.arc(e.x, e.y, r + 5, 0, 2 * Math.PI); c.fillStyle = "rgba(234,67,53,.28)"; c.fill();
+      c.beginPath(); c.arc(e.x, e.y, r, 0, 2 * Math.PI); c.fillStyle = "#EA4335"; c.fill();
+      c.lineWidth = 2; c.strokeStyle = "#FFFFFF"; c.stroke();
+      c.fillStyle = "#FFFFFF"; c.font = `700 ${n >= 1000 ? 11 : 12}px "DM Sans", system-ui, sans-serif`;
+      c.fillText(n >= 10000 ? Math.round(n / 1000) + " k" : n >= 1000 ? (n / 1000).toFixed(1).replace(".", ",") + " k" : String(n), e.x, e.y + .5);
+      ecran.push({x: e.x, y: e.y, r: r + 3, ps: e.ps});
     }
     g.ecran = ecran;
   };
   let attente = 0;
   carte.addListener("bounds_changed", () => { if (!attente) attente = requestAnimationFrame(() => { attente = 0; g.dessiner(); }); });
-  const vise = e => { const d = e.domEvent, r = div.getBoundingClientRect(); return d && "clientX" in d ? pointProche(g.ecran, d.clientX - r.left, d.clientY - r.top) : null; };
-  carte.addListener("mousemove", e => { const p = vise(e), d = e.domEvent, r = div.getBoundingClientRect();
-    carte.setOptions({draggableCursor: p ? "pointer" : null}); bulle(p, d.clientX - r.left, d.clientY - r.top, div.clientWidth); });
+  // élément visé : la pastille ou l'épingle dessinée en dernier (au-dessus) dont le cercle contient le pointeur
+  const vise = ev => { const d = ev.domEvent; if (!d || !("clientX" in d)) return null;
+    const r = div.getBoundingClientRect(), x = d.clientX - r.left, y = d.clientY - r.top;
+    for (let i = g.ecran.length - 1; i >= 0; i--) { const q = g.ecran[i]; if ((q.x - x) ** 2 + (q.y - y) ** 2 <= q.r ** 2) return q; }
+    return null; };
+  carte.addListener("mousemove", ev => { const q = vise(ev), d = ev.domEvent, r = div.getBoundingClientRect();
+    carte.setOptions({draggableCursor: q ? "pointer" : null});
+    if (q && q.ps) { const tip = $("maptip"), x = d.clientX - r.left, y = d.clientY - r.top;
+      tip.innerHTML = `<b>${fmt(q.ps.length)} projets</b><br><span style="color:var(--muted)">Cliquer pour zoomer sur ce groupe</span>`;
+      tip.hidden = false; tip.style.left = Math.min(x + 12, div.clientWidth - 270) + "px"; tip.style.top = (y + 12) + "px"; }
+    else bulle(q && q.p, d.clientX - r.left, d.clientY - r.top, div.clientWidth); });
   carte.addListener("mouseout", () => bulle(null));
-  carte.addListener("click", e => { const p = vise(e); if (p) openProjet(p.i); });
+  carte.addListener("click", ev => { const q = vise(ev); if (!q) return;
+    if (!q.ps) { openProjet(q.p.i); return; }
+    // pastille : la carte se cadre sur ses projets (au moins deux crans de plus, au plus le zoom sans regroupement)
+    bulle(null);
+    const b = new google.maps.LatLngBounds(); for (const p of q.ps) b.extend({lat: p.pt[0], lng: p.pt[1]});
+    const avant = carte.getZoom(); carte.fitBounds(b, 50);
+    google.maps.event.addListenerOnce(carte, "idle", () => {
+      const zm = carte.getZoom(), cible = Math.min(ZOOM_SANS_GROUPE, Math.max(avant + 2, zm));
+      if (zm !== cible) carte.setZoom(cible); }); });
   return g;
 }
 
