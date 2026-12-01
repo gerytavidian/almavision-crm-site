@@ -1,97 +1,38 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://sdljbmsiiheoltlixlrr.supabase.co wss://sdljbmsiiheoltlixlrr.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Plateforme Almavision</title><link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="plateforme/coquille.css?v=cc07e53459"></head><body>
-<script type="application/json" id="plateforme-config">{"url": "https://sdljbmsiiheoltlixlrr.supabase.co", "cle": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkbGpibXNpaWhlb2x0bGl4bHJyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MjQ0MDUsImV4cCI6MjEwNzEwMDQwNX0.rtelLOAYD-Blu_I2px-7hEmhJ0wQItG-YcQh0QqVWlM", "module": "accueil", "modules": [{"id": "prospection", "nom": "Prospection Projet", "page": "prospection.html", "ordre": 10, "description": "Sociétés et projets photovoltaïques à prospecter : recherche Corpo et Projets, suivi de l'équipe, tâches, carte.", "statut": "en service", "double_auth": false}, {"id": "dataroom", "nom": "Data Room Access", "page": "dataroom.html", "ordre": 20, "description": "Data rooms personnalisables pour les opérations, fichiers dans le SharePoint d'Almavision.", "statut": "en co-construction", "double_auth": true, "page_invites": "acheteur.html"}, {"id": "valorisations", "nom": "Valorisations", "page": "valorisations.html", "ordre": 30, "description": "Valorisation de portefeuilles photovoltaïques : documents, hypothèses Bas / Central / Haut, modèle Excel rempli et note PDF.", "statut": "en développement", "double_auth": true}, {"id": "pilotage", "nom": "Pilotage", "page": "pilotage.html", "ordre": 40, "description": "Suivi de la plateforme : qualité de la donnée de la Prospection, avancement, et utilisation par l'équipe (Prospection, Data Room, questions posées à Claude).", "statut": "en service", "double_auth": false}]}</script>
-<header class="cq-entete" id="cq-entete"></header>
-<div id="connexion" class="cnx" hidden>
-  <div class="cnx-vitrine">
-    <span class="cq-logo"><span data-cq-logo></span><span class="cq-mot">ALMA<b>VISION</b></span></span>
-    <div class="cnx-titre"><span class="cq-surtitre">Espace sécurisé</span><h2 class="cq-nom-module">Plateforme</h2></div>
-    <p>Conseil M&amp;A en énergies renouvelables. Les documents et les données de cet espace sont confidentiels et
-      réservés aux personnes invitées.</p>
-    <span class="cnx-pied">Almavision · 37 boulevard d'Argenson, 92200 Neuilly-sur-Seine</span>
-  </div>
-  <div class="cnx-zone">
-  <form class="cnx-box" id="cnx-form" autocomplete="on">
-    <div class="cnx-logo"><span class="cq-nom-module" style="color:inherit">Plateforme</span> <span>Almavision</span></div>
-    <span class="cq-surtitre">Connexion</span>
-    <h1>Bienvenue</h1>
-    <label for="cnx-email">Email</label>
-    <input id="cnx-email" type="email" autocomplete="username" required>
-    <label for="cnx-mdp">Mot de passe</label>
-    <input id="cnx-mdp" type="password" autocomplete="current-password" required>
-    <label class="cnx-case" for="cnx-rester"><input id="cnx-rester" type="checkbox"> Rester connecté sur cet appareil</label>
-    <button class="btn primary" type="submit" id="cnx-go">Se connecter</button>
-    <p class="cnx-msg" id="cnx-msg" role="alert"></p>
-    <p class="cnx-aide">Sans la case, la connexion s'arrête à la fermeture de l'onglet. Mot de passe oublié ou compte à
-      créer : demandez à Géry.</p>
-    <button class="btn small" type="button" id="cnx-vers-code">Acquéreur : recevoir un code de connexion par email</button>
-  </form>
-  <form class="cnx-box" id="cnx-code-form" hidden autocomplete="on" novalidate>
-    <div class="cnx-logo"><span class="cq-nom-module" style="color:inherit">Plateforme</span> <span>Almavision</span></div>
-    <span class="cq-surtitre">Acquéreurs</span>
-    <h1>Connexion par code</h1>
-    <p class="cnx-aide">Saisissez l'adresse à laquelle Almavision vous a donné accès : un code de connexion vous est envoyé
-      par email. La connexion s'arrête à la fermeture de l'onglet.</p>
-    <label for="cnx-code-email">Email</label>
-    <input id="cnx-code-email" type="email" autocomplete="username" maxlength="254">
-    <button class="btn" type="button" id="cnx-code-demander">Recevoir un code</button>
-    <label for="cnx-code" id="cnx-code-lib" hidden>Code reçu par email</label>
-    <input id="cnx-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" hidden>
-    <button class="btn primary" type="submit" id="cnx-code-go" hidden>Se connecter</button>
-    <p class="cnx-msg" id="cnx-code-msg" role="alert"></p>
-    <button class="btn small" type="button" id="cnx-vers-mdp">Équipe Almavision : connexion par mot de passe</button>
-  </form>
-  </div>
-</div>
-<div id="mfa" class="cnx" hidden>
-  <div class="cnx-vitrine">
-    <span class="cq-logo"><span data-cq-logo></span><span class="cq-mot">ALMA<b>VISION</b></span></span>
-    <div class="cnx-titre"><span class="cq-surtitre">Espace sécurisé</span><h2 class="cq-nom-module">Plateforme</h2></div>
-    <p>Conseil M&amp;A en énergies renouvelables. Les documents et les données de cet espace sont confidentiels et
-      réservés aux personnes invitées.</p>
-    <span class="cnx-pied">Almavision · 37 boulevard d'Argenson, 92200 Neuilly-sur-Seine</span>
-  </div>
-  <div class="cnx-zone">
-  <form class="cnx-box" id="mfa-form" autocomplete="off" novalidate>
-    <div class="cnx-logo"><span class="cq-nom-module" style="color:inherit">Plateforme</span> <span>Almavision</span></div>
-    <span class="cq-surtitre">Sécurité</span>
-    <h1>Double authentification</h1>
-    <div id="mfa-nouveau" hidden>
-      <p class="cnx-aide">Ce module demande, en plus du mot de passe, le code d'une application d'authentification
-        (Google Authenticator, Microsoft Authenticator…). Une seule fois : scannez ce QR code avec l'application, ou
-        saisissez-y la clé ci-dessous.</p>
-      <img id="mfa-qr" alt="QR code à scanner avec l'application d'authentification" width="180" height="180" hidden>
-      <p class="cnx-aide">Clé : <code id="mfa-secret"></code></p>
-    </div>
-    <label for="mfa-code">Code à 6 chiffres affiché par l'application</label>
-    <input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
-    <button class="btn primary" type="submit" id="mfa-go">Valider</button>
-    <p class="cnx-msg" id="mfa-msg" role="alert"></p>
-    <p class="cnx-aide">Téléphone perdu ou changé : demandez à Géry de retirer l'ancienne application.</p>
-    <button class="btn small" type="button" id="mfa-x">Se déconnecter</button>
-  </form>
-  </div>
-</div>
-<div id="mdp" class="cnx voile" hidden role="dialog" aria-modal="true" aria-labelledby="mdp-titre">
-  <form class="cnx-box" id="mdp-form" autocomplete="off">
-    <h1 id="mdp-titre">Changer mon mot de passe</h1>
-    <label for="mdp-1">Nouveau mot de passe (10 caractères au moins)</label>
-    <input id="mdp-1" type="password" autocomplete="new-password" minlength="10" required>
-    <label for="mdp-2">Le même, une seconde fois</label>
-    <input id="mdp-2" type="password" autocomplete="new-password" minlength="10" required>
-    <div class="cnx-btns"><button class="btn" type="button" id="mdp-x">Annuler</button><button class="btn primary" type="submit" id="mdp-go">Enregistrer</button></div>
-    <p class="cnx-msg" id="mdp-msg" role="alert"></p>
-  </form>
-</div>
-<div id="accueil-page" hidden>
-  <section class="cq-bandeau"><div class="cq-bandeau-in">
-    <span class="cq-surtitre">Plateforme Almavision</span>
-    <h1>Bonjour <span id="accueil-prenom"></span></h1>
-    <p>Les modules de la plateforme auxquels vous avez accès.</p>
-  </div></section>
-  <main class="cq-page">
-    <div class="cq-tuiles" id="accueil-tuiles"></div>
-  </main>
-</div>
-<script src="plateforme/coquille.js?v=169ff4ab4f"></script>
-<script src="plateforme/accueil.js?v=0cb1917c0c"></script>
-</body></html>
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>La plateforme Almavision a changé d'adresse</title>
+<script>
+// Ancienne adresse -> nouvelle adresse, en gardant la page demandée, ses paramètres et son ancre (l'ancre porte la
+// session d'un acheteur qui arrive par le lien reçu par email). La destination est fixe : seul ce qui suit
+// « /almavision-crm-site » dans l'adresse est recopié, derrière la nouvelle adresse du site.
+(function () {
+  var ANCIEN = "/almavision-crm-site";
+  var NOUVEAU = "https://gerytavidian.github.io/almavision-crm";
+  var chemin = location.pathname;
+  var debut = chemin.slice(0, ANCIEN.length).toLowerCase();
+  var suite = chemin.slice(ANCIEN.length);
+  var reste = debut === ANCIEN && (suite === "" || suite.charAt(0) === "/") ? suite : "/";
+  if (reste === "/404.html") reste = "/";
+  var cible = NOUVEAU + (reste || "/") + location.search + location.hash;
+  window.__cible = cible;
+  location.replace(cible);
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=https://gerytavidian.github.io/almavision-crm/"></noscript>
+<style>body{font-family:system-ui,sans-serif;margin:15vh auto;max-width:34em;padding:0 1em;color:#00352F;line-height:1.5}a{color:#2E7D6B}</style>
+</head>
+<body>
+<h1>La plateforme Almavision a changé d'adresse</h1>
+<p>Vous allez être redirigé. Si rien ne se passe, ouvrez
+<a id="lien" href="https://gerytavidian.github.io/almavision-crm/">https://gerytavidian.github.io/almavision-crm/</a>
+et mettez à jour votre favori.</p>
+<script>
+if (window.__cible) document.getElementById("lien").href = window.__cible;
+</script>
+</body>
+</html>

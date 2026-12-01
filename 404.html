@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>La plateforme Almavision a changé d'adresse</title>
+<script>
+// Ancienne adresse -> nouvelle adresse, en gardant la page demandée, ses paramètres et son ancre (l'ancre porte la
+// session d'un acheteur qui arrive par le lien reçu par email). La destination est fixe : seul ce qui suit
+// « /almavision-crm-site » dans l'adresse est recopié, derrière la nouvelle adresse du site.
+(function () {
+  var ANCIEN = "/almavision-crm-site";
+  var NOUVEAU = "https://gerytavidian.github.io/almavision-crm";
+  var chemin = location.pathname;
+  var debut = chemin.slice(0, ANCIEN.length).toLowerCase();
+  var suite = chemin.slice(ANCIEN.length);
+  var reste = debut === ANCIEN && (suite === "" || suite.charAt(0) === "/") ? suite : "/";
+  if (reste === "/404.html") reste = "/";
+  var cible = NOUVEAU + (reste || "/") + location.search + location.hash;
+  window.__cible = cible;
+  location.replace(cible);
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=https://gerytavidian.github.io/almavision-crm/"></noscript>
+<style>body{font-family:system-ui,sans-serif;margin:15vh auto;max-width:34em;padding:0 1em;color:#00352F;line-height:1.5}a{color:#2E7D6B}</style>
+</head>
+<body>
+<h1>La plateforme Almavision a changé d'adresse</h1>
+<p>Vous allez être redirigé. Si rien ne se passe, ouvrez
+<a id="lien" href="https://gerytavidian.github.io/almavision-crm/">https://gerytavidian.github.io/almavision-crm/</a>
+et mettez à jour votre favori.</p>
+<script>
+if (window.__cible) document.getElementById("lien").href = window.__cible;
+</script>
+</body>
+</html>
